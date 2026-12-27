@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" rx="256" fill="#5865f2"/>
+
+  <!-- Antenna -->
+  <rect x="490" y="280" width="44" height="110" rx="22" fill="#ffffff"/>
+
+  <!-- Side pieces -->
+  <rect x="224" y="478" width="58" height="168" rx="29" fill="#ffffff"/>
+  <rect x="742" y="478" width="58" height="168" rx="29" fill="#ffffff"/>
+
+  <!-- Robot head -->
+  <rect x="320" y="356" width="384" height="376" rx="76" fill="#ffffff"/>
+
+  <!-- Eyes -->
+  <circle cx="430" cy="504" r="42" fill="#5865f2"/>
+  <circle cx="594" cy="504" r="42" fill="#5865f2"/>
+
+  <!-- Mouth: three dashes -->
+  <rect x="388" y="632" width="64" height="36" rx="18" fill="#5865f2"/>
+  <rect x="480" y="632" width="64" height="36" rx="18" fill="#5865f2"/>
+  <rect x="572" y="632" width="64" height="36" rx="18" fill="#5865f2"/>
+</svg>
