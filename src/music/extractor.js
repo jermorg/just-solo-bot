@@ -7,7 +7,7 @@ const MAX_PLAYLIST_FETCH = 500;
 const SKIPPED_TITLE_RE = /^\[(deleted\vert{}private)\s+video\]$/i;
 
 function buildYtdlpBaseArgs(cookiesPath) {
-  const args = ['--no-warnings', '--ignore-config', '--socket-timeout', '15'];
+  const args = ['--no-warnings', '--ignore-config', '--socket-timeout', '15', '--js-runtimes', 'node'];
   if (cookiesPath) args.push('--cookies', cookiesPath);
   return args;
 }
