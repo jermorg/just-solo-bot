@@ -15,6 +15,7 @@ import {
   verifyPassword
 } from './auth.js';
 import { config } from './config.js';
+import { registerMusicRoutes } from './music/routes.js';
 
 const SNOWFLAKE_RE = /^\d{17,20}$/;
 
@@ -74,7 +75,7 @@ function dateStamp() {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function createApp({ db, bot, bus }) {
+export function createApp({ db, bot, bus, musicConfig }) {
   const app = express();
   const requireAuth = createRequireAuth(db);
   const sseClients = new Set();
@@ -135,7 +136,7 @@ export function createApp({ db, bot, bus }) {
   }
 
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '512kb' }));
 
   app.get('/api/auth/me', (req, res) => {
     res.json({ authenticated: isAuthenticated(req, db) });
@@ -366,6 +367,10 @@ export function createApp({ db, bot, bus }) {
       next(err);
     }
   });
+
+  if (musicConfig) {
+    registerMusicRoutes(app, { requireAuth, configStore: musicConfig, db });
+  }
 
   app.use(express.static(path.join(process.cwd(), 'public')));
 

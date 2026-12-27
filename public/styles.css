@@ -40,7 +40,8 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
@@ -603,6 +604,14 @@ button {
   gap: 6px;
 }
 
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .field label {
   font-size: 0.72rem;
   color: var(--text-soft);
@@ -616,8 +625,21 @@ button {
   line-height: 1.45;
 }
 
+.field-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.field-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .input,
-.select {
+.select,
+.textarea {
   width: 100%;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -627,6 +649,20 @@ button {
   font-size: 0.8rem;
   outline: none;
   transition: border-color 0.15s ease;
+}
+
+.input:disabled,
+.textarea:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.textarea {
+  min-height: 92px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  line-height: 1.45;
 }
 
 .select {
@@ -640,17 +676,98 @@ button {
 }
 
 .input:focus,
-.select:focus {
+.select:focus,
+.textarea:focus {
   border-color: var(--accent);
 }
 
-.input::placeholder {
+.input::placeholder,
+.textarea::placeholder {
   color: #5f636b;
 }
 
 .select option {
   background: var(--surface);
   color: var(--text);
+}
+
+.checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin-top: 2px;
+  font-size: 0.68rem !important;
+  color: var(--muted) !important;
+  font-weight: 400 !important;
+  cursor: pointer;
+}
+
+.checkbox-row input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.cobalt-test-result {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  color: var(--text-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cobalt-test-result.ok {
+  background: var(--green-soft);
+  border-color: rgba(59, 165, 93, 0.28);
+  color: #7bd396;
+}
+
+.cobalt-test-result.error {
+  background: var(--red-soft);
+  border-color: rgba(237, 66, 69, 0.28);
+  color: #f28b8d;
+}
+
+.cobalt-test-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cobalt-test-head strong {
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.cobalt-test-head span {
+  font-size: 0.68rem;
+  opacity: 0.9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.service-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.service-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: inherit;
 }
 
 .settings-card {
@@ -843,7 +960,7 @@ button {
 
 .quick-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -1141,12 +1258,18 @@ button {
   .main {
     padding: 18px 16px 28px;
   }
+
+  .quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {
   .stats-grid,
   .quick-grid,
-  .backup-actions {
+  .backup-actions,
+  .field-grid-2,
+  .field-grid-3 {
     grid-template-columns: 1fr;
   }
 

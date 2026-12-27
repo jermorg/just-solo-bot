@@ -6,6 +6,7 @@ export const config = {
   port: Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : 3050,
   adminPassword: process.env.ADMIN_PASSWORD || '',
   discordToken: (process.env.DISCORD_TOKEN || '').trim(),
+  musicGuildId: (process.env.MUSIC_GUILD_ID || '').trim(),
   dbPath: process.env.DB_PATH || path.join(process.cwd(), 'data', 'bot.sqlite'),
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   trustProxy: process.env.TRUST_PROXY === 'true',

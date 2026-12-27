@@ -22,6 +22,9 @@ const KNOWN_EVENT_TYPES = [
   'member_leave',
   'member_nick',
   'member_unban',
+  'music_config_saved',
+  'music_error',
+  'music_play',
   'role_change',
   'shard_disconnect',
   'shard_error',
@@ -103,6 +106,10 @@ export class BotDB {
 
   setEventListener(listener) {
     this.#onEvent = typeof listener === 'function' ? listener : null;
+  }
+
+  getRawDb() {
+    return this.#db;
   }
 
   #prepare(sql) {

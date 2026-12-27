@@ -65,6 +65,9 @@
         <button type="button" class="nav-item" data-section="logs">
           <i class="fa-solid fa-scroll nav-icon"></i><span>Логи</span>
         </button>
+        <button type="button" class="nav-item" data-section="music">
+          <i class="fa-solid fa-music nav-icon"></i><span>Музика</span>
+        </button>
         <span class="nav-caption">Моніторинг</span>
         <button type="button" class="nav-item" data-section="events">
           <i class="fa-solid fa-clock-rotate-left nav-icon"></i><span>Останні події</span>
@@ -187,6 +190,14 @@
               <span class="quick-text">
                 <strong>Логи</strong>
                 <small>Ролі, нікнейми, голос і бани</small>
+              </span>
+              <i class="fa-solid fa-arrow-right quick-arrow"></i>
+            </button>
+            <button type="button" class="quick-card" data-goto="music">
+              <span class="icon-tile"><i class="fa-solid fa-music"></i></span>
+              <span class="quick-text">
+                <strong>Музика</strong>
+                <small>Cobalt, екстрактор і ліміти</small>
               </span>
               <i class="fa-solid fa-arrow-right quick-arrow"></i>
             </button>
@@ -411,6 +422,162 @@
             </div>
           </section>
         </div>
+
+        <section id="section-music" class="panel-section hidden">
+          <div class="card settings-card">
+            <div class="section-head">
+              <div class="section-title">
+                <span class="icon-tile"><i class="fa-solid fa-cloud-arrow-down"></i></span>
+                <div>
+                  <h2>Cobalt та екстрактор</h2>
+                  <p>Підключення до інстансу Cobalt і режим отримання аудіо</p>
+                </div>
+              </div>
+              <button id="btn-refresh-music" type="button" class="btn btn-ghost btn-sm" title="Перечитати налаштування">
+                <i class="fa-solid fa-arrows-rotate"></i>Оновити
+              </button>
+            </div>
+
+            <div class="settings-body">
+              <div class="field">
+                <label for="cfg-extractor-mode">Режим екстрактора</label>
+                <select id="cfg-extractor-mode" class="select">
+                  <option value="cobalt_fallback">Cobalt з fallback на yt-dlp</option>
+                  <option value="cobalt_only">Лише Cobalt</option>
+                  <option value="ytdlp_only">Лише yt-dlp</option>
+                </select>
+              </div>
+
+              <div class="field-grid-2">
+                <div class="field">
+                  <label for="cfg-cobalt-url">URL інстансу Cobalt</label>
+                  <input
+                    id="cfg-cobalt-url"
+                    type="url"
+                    placeholder="http://127.0.0.1:9000"
+                    class="input"
+                    autocomplete="off"
+                  >
+                </div>
+
+                <div class="field">
+                  <label for="cfg-cobalt-auth-scheme">Схема авторизації</label>
+                  <select id="cfg-cobalt-auth-scheme" class="select">
+                    <option value="Api-Key">Api-Key</option>
+                    <option value="Bearer">Bearer</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-label-row">
+                  <label for="cfg-cobalt-api-key">API-ключ Cobalt</label>
+                  <span id="cobalt-key-badge" class="status-badge stopped">
+                    <span class="status-dot"></span>
+                    <span>Не задано</span>
+                  </span>
+                </div>
+                <input
+                  id="cfg-cobalt-api-key"
+                  type="password"
+                  placeholder="Залиште порожнім, щоб зберегти поточний ключ"
+                  class="input"
+                  autocomplete="new-password"
+                >
+                <label id="clear-api-key-wrap" class="hidden checkbox-row">
+                  <input id="cfg-clear-api-key" type="checkbox">
+                  <span>Очистити збережений API-ключ при збереженні</span>
+                </label>
+              </div>
+
+              <div id="cobalt-test-result" class="hidden cobalt-test-result">
+                <div class="cobalt-test-head">
+                  <strong id="cobalt-test-title"></strong>
+                  <span id="cobalt-test-meta"></span>
+                </div>
+                <div id="cobalt-test-services" class="hidden service-chips"></div>
+              </div>
+            </div>
+
+            <div class="settings-foot settings-foot-split">
+              <button id="btn-test-cobalt" type="button" class="btn btn-ghost btn-block">
+                <i class="fa-solid fa-plug-circle-check"></i>Тест Cobalt
+              </button>
+              <button id="btn-save-music-cobalt" type="button" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-floppy-disk"></i>Зберегти
+              </button>
+            </div>
+          </div>
+
+          <div class="card settings-card">
+            <div class="section-head">
+              <div class="section-title">
+                <span class="icon-tile"><i class="fa-solid fa-sliders"></i></span>
+                <div>
+                  <h2>Ліміти, доступ і cookies</h2>
+                  <p>Обмеження відтворення та авторизація для yt-dlp</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-body">
+              <div class="field-grid-3">
+                <div class="field">
+                  <label for="cfg-max-duration">Макс. тривалість (сек)</label>
+                  <input id="cfg-max-duration" type="number" min="0" max="86400" value="900" class="input">
+                </div>
+
+                <div class="field">
+                  <label for="cfg-max-playlist">Макс. у плейлісті</label>
+                  <input id="cfg-max-playlist" type="number" min="1" max="500" value="25" class="input">
+                </div>
+
+                <div class="field">
+                  <label for="cfg-idle-timeout">Автовихід при простої (сек)</label>
+                  <input id="cfg-idle-timeout" type="number" min="0" max="86400" value="180" class="input">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="cfg-allowed-users">Дозволені ID користувачів</label>
+                <input
+                  id="cfg-allowed-users"
+                  type="text"
+                  placeholder="Наприклад: 123456789012345678, 987654321098765432"
+                  class="input"
+                >
+                <p class="field-hint">Вкажіть ID через кому або пробіл. Якщо порожньо — обмежень за списком немає.</p>
+              </div>
+
+              <div class="field">
+                <div class="field-label-row">
+                  <label for="cfg-ytdlp-cookies">Cookies для yt-dlp (cookies.txt)</label>
+                  <span id="cookies-badge" class="status-badge stopped">
+                    <span class="status-dot"></span>
+                    <span>Не задано</span>
+                  </span>
+                </div>
+                <textarea
+                  id="cfg-ytdlp-cookies"
+                  rows="4"
+                  placeholder="Вставте вміст cookies.txt у форматі Netscape, або залиште порожнім, щоб не змінювати збережені"
+                  class="textarea"
+                ></textarea>
+                <label id="clear-cookies-wrap" class="hidden checkbox-row">
+                  <input id="cfg-clear-cookies" type="checkbox">
+                  <span>Видалити збережені cookies при збереженні</span>
+                </label>
+                <p class="field-hint">Синхронізується з локальним файлом cookies.txt на сервері.</p>
+              </div>
+            </div>
+
+            <div class="settings-foot">
+              <button id="btn-save-music-limits" type="button" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-floppy-disk"></i>Зберегти налаштування
+              </button>
+            </div>
+          </div>
+        </section>
 
         <section id="section-events" class="panel-section hidden">
           <div class="card events-card">

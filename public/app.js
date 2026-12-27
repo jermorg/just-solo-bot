@@ -29,6 +29,10 @@ const sections = {
     title: 'Логи',
     subtitle: 'Події сервера в текстовому каналі'
   },
+  music: {
+    title: 'Музика',
+    subtitle: 'Cobalt, екстрактор, ліміти та cookies'
+  },
   events: {
     title: 'Останні події',
     subtitle: 'Живий журнал дій бота та помилок'
@@ -186,7 +190,7 @@ function showSection(name) {
   const noGuilds = state.guildsLoaded && state.guilds.length === 0;
   const needsGuild = key === 'autorole' || key === 'logs';
 
-  el('empty-guilds').classList.toggle('hidden', !(noGuilds && key !== 'events'));
+  el('empty-guilds').classList.toggle('hidden', !(noGuilds && key !== 'events' && key !== 'music'));
 
   if (needsGuild && state.guilds.length === 0) return;
   el(`section-${key}`).classList.remove('hidden');
@@ -467,6 +471,145 @@ async function saveConfig() {
   showToast('Налаштування збережено');
 }
 
+function setSecretBadge(badgeEl, wrapEl, clearEl, inputEl, hasValue) {
+  const saved = Boolean(hasValue);
+  badgeEl.className = `status-badge ${saved ? 'online' : 'stopped'}`;
+  badgeEl.querySelector('span:last-child').textContent = saved ? 'Збережено' : 'Не задано';
+  wrapEl.classList.toggle('hidden', !saved);
+  clearEl.checked = false;
+  inputEl.value = '';
+  inputEl.disabled = false;
+}
+
+function renderMusicSettings(data = {}) {
+  el('cfg-extractor-mode').value = data.extractor_mode || 'cobalt_fallback';
+  el('cfg-cobalt-url').value = data.cobalt_url || '';
+  el('cfg-cobalt-auth-scheme').value = data.cobalt_auth_scheme || 'Api-Key';
+  el('cfg-max-duration').value = data.max_duration_sec ?? 900;
+  el('cfg-max-playlist').value = data.max_playlist_items ?? 25;
+  el('cfg-idle-timeout').value = data.idle_timeout_sec ?? 180;
+  el('cfg-allowed-users').value = Array.isArray(data.allowed_user_ids)
+    ? data.allowed_user_ids.join(', ')
+    : (data.allowed_user_ids || '');
+
+  setSecretBadge(
+    el('cobalt-key-badge'),
+    el('clear-api-key-wrap'),
+    el('cfg-clear-api-key'),
+    el('cfg-cobalt-api-key'),
+    data.has_cobalt_api_key
+  );
+
+  setSecretBadge(
+    el('cookies-badge'),
+    el('clear-cookies-wrap'),
+    el('cfg-clear-cookies'),
+    el('cfg-ytdlp-cookies'),
+    data.has_ytdlp_cookies
+  );
+}
+
+async function loadMusicSettings() {
+  const data = await api('/api/music/settings');
+  renderMusicSettings(data);
+  return data;
+}
+
+async function saveMusicSettings() {
+  const maxDuration = Number.parseInt(el('cfg-max-duration').value || '900', 10);
+  const maxPlaylist = Number.parseInt(el('cfg-max-playlist').value || '25', 10);
+  const idleTimeout = Number.parseInt(el('cfg-idle-timeout').value || '180', 10);
+
+  const payload = {
+    extractor_mode: el('cfg-extractor-mode').value,
+    cobalt_url: el('cfg-cobalt-url').value.trim(),
+    cobalt_auth_scheme: el('cfg-cobalt-auth-scheme').value,
+    max_duration_sec: Number.isFinite(maxDuration) ? maxDuration : 900,
+    max_playlist_items: Number.isFinite(maxPlaylist) ? maxPlaylist : 25,
+    idle_timeout_sec: Number.isFinite(idleTimeout) ? idleTimeout : 180,
+    allowed_user_ids: el('cfg-allowed-users').value.trim()
+  };
+
+  const clearApiKey = el('cfg-clear-api-key').checked;
+  const apiKey = el('cfg-cobalt-api-key').value.trim();
+  if (clearApiKey) {
+    payload.clear_api_key = true;
+  } else if (apiKey) {
+    payload.cobalt_api_key = apiKey;
+  }
+
+  const clearCookies = el('cfg-clear-cookies').checked;
+  const cookies = el('cfg-ytdlp-cookies').value.trim();
+  if (clearCookies) {
+    payload.clear_cookies = true;
+  } else if (cookies) {
+    payload.ytdlp_cookies = cookies;
+  }
+
+  const updated = await api('/api/music/settings', {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+  renderMusicSettings(updated);
+  showToast('Налаштування музики збережено');
+}
+
+function renderCobaltTestResult(mode, title, meta = '', services = []) {
+  const box = el('cobalt-test-result');
+  const servicesEl = el('cobalt-test-services');
+
+  box.className = `cobalt-test-result ${mode === 'ok' ? 'ok' : mode === 'error' ? 'error' : ''}`.trim();
+  el('cobalt-test-title').textContent = title;
+  el('cobalt-test-meta').textContent = meta;
+
+  servicesEl.innerHTML = '';
+  if (Array.isArray(services) && services.length > 0) {
+    for (const service of services) {
+      const chip = document.createElement('span');
+      chip.className = 'service-chip';
+      chip.textContent = String(service);
+      servicesEl.appendChild(chip);
+    }
+    servicesEl.classList.remove('hidden');
+  } else {
+    servicesEl.classList.add('hidden');
+  }
+}
+
+async function testCobaltConnection() {
+  const url = el('cfg-cobalt-url').value.trim();
+  if (!url) {
+    showToast('Спочатку вкажіть URL інстансу Cobalt', 'error');
+    return;
+  }
+
+  const btn = el('btn-test-cobalt');
+  const authScheme = el('cfg-cobalt-auth-scheme').value;
+  const apiKey = el('cfg-cobalt-api-key').value.trim();
+  const payload = { url, auth_scheme: authScheme };
+  if (apiKey) payload.api_key = apiKey;
+
+  btn.disabled = true;
+  renderCobaltTestResult('loading', 'Перевіряю з’єднання з Cobalt...');
+
+  try {
+    const data = await api('/api/music/cobalt/test', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    const metaParts = [];
+    if (data.version) metaParts.push(`v${String(data.version).replace(/^v/i, '')}`);
+    if (typeof data.latency === 'number') metaParts.push(`${data.latency} мс`);
+    renderCobaltTestResult('ok', 'З’єднання успішне', metaParts.join(' · '), data.services || []);
+    showToast('Cobalt доступний');
+  } catch (err) {
+    renderCobaltTestResult('error', 'Не вдалося підключитися', err.message);
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function getEventFilters() {
   return {
     level: el('events-level').value,
@@ -605,6 +748,7 @@ async function bootstrap() {
   showApp();
   await refreshStatus().catch(() => {});
   await refreshGuilds().catch(() => {});
+  await loadMusicSettings().catch(() => {});
   await refreshEvents().catch(() => {});
 }
 
@@ -671,6 +815,38 @@ el('btn-save-autorole').addEventListener('click', () => {
 
 el('btn-save-logs').addEventListener('click', () => {
   saveConfig().catch((err) => showToast(err.message, 'error'));
+});
+
+el('btn-refresh-music').addEventListener('click', () => {
+  loadMusicSettings()
+    .then(() => showToast('Налаштування музики оновлено'))
+    .catch((err) => showToast(err.message, 'error'));
+});
+
+el('btn-test-cobalt').addEventListener('click', () => {
+  testCobaltConnection();
+});
+
+el('btn-save-music-cobalt').addEventListener('click', () => {
+  saveMusicSettings().catch((err) => showToast(err.message, 'error'));
+});
+
+el('btn-save-music-limits').addEventListener('click', () => {
+  saveMusicSettings().catch((err) => showToast(err.message, 'error'));
+});
+
+el('cfg-clear-api-key').addEventListener('change', (event) => {
+  const checked = event.target.checked;
+  const input = el('cfg-cobalt-api-key');
+  input.disabled = checked;
+  if (checked) input.value = '';
+});
+
+el('cfg-clear-cookies').addEventListener('change', (event) => {
+  const checked = event.target.checked;
+  const input = el('cfg-ytdlp-cookies');
+  input.disabled = checked;
+  if (checked) input.value = '';
 });
 
 el('btn-bulk-start').addEventListener('click', async () => {

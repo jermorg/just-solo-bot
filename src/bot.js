@@ -8,6 +8,7 @@ import {
   PermissionFlagsBits
 } from 'discord.js';
 import { config } from './config.js';
+import { createMusicInteractionHandler, musicCommands } from './music/commands.js';
 
 const LOGIN_TIMEOUT_MS = 30000;
 const BULK_DELAY_MS = 250;
@@ -26,6 +27,8 @@ function createHttpError(status, message) {
 
 export class BotManager {
   #db;
+  #musicManager = null;
+  #musicHandler = null;
   #client = null;
   #status = 'stopped';
   #lastError = null;
@@ -37,8 +40,13 @@ export class BotManager {
   #onBulk = null;
   #onGuilds = null;
 
-  constructor(db) {
+  constructor(db, { musicManager = null, musicConfig = null } = {}) {
     this.#db = db;
+    this.#musicManager = musicManager;
+    this.#musicHandler =
+      musicManager && musicConfig
+        ? createMusicInteractionHandler({ musicManager, configStore: musicConfig })
+        : null;
   }
 
   setListeners({ onStatus, onBulk, onGuilds } = {}) {
@@ -142,6 +150,21 @@ export class BotManager {
     return this.start({ persist: true });
   }
 
+  async #registerMusicCommands(client) {
+    if (!this.#musicHandler || !client.application) return;
+    try {
+      if (config.musicGuildId) {
+        await client.application.commands.set(musicCommands, config.musicGuildId);
+        this.#db.addEvent('info', 'bot_ready', config.musicGuildId, 'Музичні команди зареєстровано для сервера');
+      } else {
+        await client.application.commands.set(musicCommands);
+        this.#db.addEvent('info', 'bot_ready', null, 'Музичні команди зареєстровано глобально');
+      }
+    } catch (err) {
+      this.#db.addEvent('error', 'music_error', config.musicGuildId || null, `Помилка реєстрації команд: ${err.message}`);
+    }
+  }
+
   async #doStart(persist) {
     if (persist) this.#db.setSetting('bot_enabled', '1');
 
@@ -194,8 +217,10 @@ export class BotManager {
       this.#db.addEvent('info', 'bot_ready', null, `Бот підключено як ${client.user.tag}`);
       this.#emitStatus();
       this.#emitGuilds();
+      void this.#registerMusicCommands(client);
       return this.getStatus();
     } catch (err) {
+      this.#musicManager?.shutdown();
       this.#clearTimers();
       await client.destroy().catch(() => {});
       if (this.#client === client) this.#client = null;
@@ -210,6 +235,7 @@ export class BotManager {
 
   async #doStop(persist) {
     if (persist) this.#db.setSetting('bot_enabled', '0');
+    this.#musicManager?.shutdown();
     this.#clearTimers();
     for (const job of this.#bulkJobs.values()) {
       if (job.running) job.cancelled = true;
@@ -276,6 +302,7 @@ export class BotManager {
     client.on(Events.ShardDisconnect, (event) => {
       if (this.#client !== client || this.#status === 'stopping') return;
       if (event?.code === 4004 || event?.code === 4014) {
+        this.#musicManager?.shutdown();
         this.#status = 'error';
         this.#lastError = event.code === 4004
           ? 'Невірний DISCORD_TOKEN'
@@ -283,6 +310,11 @@ export class BotManager {
         this.#db.addEvent('error', 'shard_disconnect', null, this.#lastError);
         this.#emitStatus();
       }
+    });
+
+    client.on(Events.InteractionCreate, (interaction) => {
+      if (this.#client !== client || !this.#musicHandler) return;
+      void this.#musicHandler(interaction);
     });
 
     client.on(Events.GuildCreate, () => {
@@ -539,6 +571,10 @@ export class BotManager {
   async #handleVoiceStateUpdate(oldState, newState) {
     const guild = newState.guild || oldState.guild;
     if (!guild) return;
+
+    if (this.#musicManager && this.#client?.user) {
+      this.#musicManager.handleVoiceStateUpdate(oldState, newState, this.#client.user.id);
+    }
 
     const cfg = this.#db.getGuildConfig(guild.id);
     if (!cfg.logEnabled || !cfg.logVoice || !cfg.logChannelId) return;

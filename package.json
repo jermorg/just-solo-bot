@@ -11,6 +11,8 @@
     "node": ">=22.13.0"
   },
   "dependencies": {
+    "@discordjs/voice": "^0.19.2",
+    "@snazzah/davey": "^0.2.1",
     "discord.js": "^14",
     "express": "^4"
   }
