@@ -1,4 +1,4 @@
-# discord-role-bot
+# just-solo-bot
 
 Легкий self-hosted Discord-бот на Node.js 22 (`node:sqlite`, `discord.js`, `express`) із простою вебпанеллю для одного адміністратора.
 

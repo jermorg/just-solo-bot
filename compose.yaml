@@ -1,12 +1,12 @@
 services:
-  discord-role-bot:
+  just-solo-bot:
     build: .
-    container_name: discord-role-bot
+    container_name: just-solo-bot
     restart: unless-stopped
     ports:
-      - "3050:3000"
+      - "3050:3050"
     environment:
-      PORT: 3000
+      PORT: 3050
       DB_PATH: /app/data/bot.sqlite
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       DISCORD_TOKEN: ${DISCORD_TOKEN}
