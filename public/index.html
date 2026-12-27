@@ -3,235 +3,352 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RoleBot Panel</title>
+  <title>Just Solo bot Panel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body class="min-h-screen antialiased">
-  <div id="login-view" class="hidden min-h-screen flex items-center justify-center p-4">
-    <form id="login-form" class="w-full max-w-sm bg-[#161b22] border border-[#30363d] rounded-2xl p-6 shadow-xl space-y-5">
-      <div class="flex items-center gap-3">
-        <div class="w-11 h-11 rounded-2xl bg-[#2f81f7]/15 text-[#58a6ff] flex items-center justify-center text-xl">
-          <i class="fa-solid fa-robot"></i>
-        </div>
+<body class="antialiased">
+  <div id="login-view" class="hidden login-screen">
+    <div class="login-glow" aria-hidden="true"></div>
+    <form id="login-form" class="login-card">
+      <div class="login-brand">
+        <div class="brand-mark brand-mark-lg"><i class="fa-solid fa-robot"></i></div>
         <div>
-          <h1 class="text-lg font-semibold leading-tight">RoleBot Panel</h1>
-          <p class="text-xs text-[#8b949e]">Керування ботом</p>
+          <h1>Just Solo bot Panel</h1>
+          <p>Керування ботом</p>
         </div>
       </div>
 
-      <div class="space-y-2">
-        <label for="login-password" class="block text-sm text-[#8b949e]">Пароль адміністратора</label>
+      <div class="field">
+        <label for="login-password">Пароль адміністратора</label>
         <input
           id="login-password"
           type="password"
           required
           autocomplete="current-password"
           placeholder="Введіть пароль"
-          class="w-full bg-[#0d1117] border border-[#30363d] focus:border-[#58a6ff] focus:outline-none rounded-xl px-4 py-2.5 text-sm"
+          class="input"
         >
       </div>
 
-      <p id="login-error" class="hidden text-sm text-[#f85149]"></p>
+      <p id="login-error" class="hidden login-error"></p>
 
-      <button
-        type="submit"
-        class="w-full bg-[#2f81f7] hover:bg-[#388bfd] active:scale-[0.99] transition rounded-xl py-2.5 text-sm font-medium text-white cursor-pointer"
-      >
-        <i class="fa-solid fa-lock mr-2"></i>Увійти
+      <button type="submit" class="btn btn-primary btn-block">
+        <i class="fa-solid fa-lock"></i>Увійти
       </button>
     </form>
   </div>
 
-  <div id="app-view" class="hidden max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
-    <header class="bg-[#161b22] border border-[#30363d] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-      <div class="flex items-center gap-3.5 min-w-0">
-        <img id="bot-avatar" src="" alt="" class="hidden w-12 h-12 rounded-2xl object-cover border border-[#30363d]">
-        <div id="bot-avatar-fallback" class="w-12 h-12 rounded-2xl bg-[#2f81f7]/15 text-[#58a6ff] flex items-center justify-center text-xl shrink-0">
-          <i class="fa-solid fa-robot"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2.5 flex-wrap">
-            <h1 id="bot-name" class="text-base sm:text-lg font-semibold truncate">RoleBot</h1>
-            <span id="status-badge" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full bg-[#30363d] text-[#8b949e]">
-              <span id="status-dot" class="w-2 h-2 rounded-full bg-[#8b949e]"></span>
-              <span id="status-text">Зупинено</span>
-            </span>
+  <div id="app-view" class="hidden app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-mark"><i class="fa-solid fa-robot"></i></div>
+          <div class="brand-text">
+            <span class="brand-name">Just Solo bot</span>
+            <span class="brand-sub">Панель керування</span>
           </div>
-          <p id="bot-meta" class="text-xs text-[#8b949e] mt-1">Очікування підключення</p>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 flex-wrap">
-        <button id="btn-start" type="button" class="px-3.5 py-2 rounded-xl bg-[#238636] hover:bg-[#2ea043] disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-medium transition cursor-pointer">
-          <i class="fa-solid fa-play mr-1.5"></i>Старт
+      <nav class="nav-list" aria-label="Розділи панелі">
+        <span class="nav-caption">Панель</span>
+        <button type="button" class="nav-item active" data-section="overview" aria-current="page">
+          <i class="fa-solid fa-chart-pie nav-icon"></i><span>Огляд</span>
         </button>
-        <button id="btn-restart" type="button" class="px-3.5 py-2 rounded-xl bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-medium transition cursor-pointer">
-          <i class="fa-solid fa-rotate-right mr-1.5"></i>Рестарт
+        <span class="nav-caption">Налаштування</span>
+        <button type="button" class="nav-item" data-section="autorole">
+          <i class="fa-solid fa-shield-halved nav-icon"></i><span>Автороль</span>
         </button>
-        <button id="btn-stop" type="button" class="px-3.5 py-2 rounded-xl bg-[#da3633]/90 hover:bg-[#f85149] disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-medium transition cursor-pointer">
-          <i class="fa-solid fa-stop mr-1.5"></i>Стоп
+        <button type="button" class="nav-item" data-section="logs">
+          <i class="fa-solid fa-scroll nav-icon"></i><span>Логи</span>
         </button>
-        <button id="btn-logout" type="button" title="Вийти" class="px-3 py-2 rounded-xl bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] text-[#8b949e] hover:text-white text-sm transition cursor-pointer">
-          <i class="fa-solid fa-right-from-bracket"></i>
+        <span class="nav-caption">Моніторинг</span>
+        <button type="button" class="nav-item" data-section="events">
+          <i class="fa-solid fa-clock-rotate-left nav-icon"></i><span>Останні події</span>
         </button>
-      </div>
-    </header>
+      </nav>
 
-    <div id="error-banner" class="hidden bg-[#da3633]/15 border border-[#f85149]/40 text-[#ff7b72] rounded-2xl px-4 py-3 text-sm flex items-center gap-2.5">
-      <i class="fa-solid fa-triangle-exclamation"></i>
-      <span id="error-banner-text"></span>
-    </div>
-
-    <section class="bg-[#161b22] border border-[#30363d] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5 text-sm font-medium text-[#e6edf3]">
-        <i class="fa-solid fa-server text-[#8b949e]"></i>
-        <span>Сервер Discord</span>
-      </div>
-      <div class="flex items-center gap-2 w-full sm:w-auto">
-        <select id="guild-select" class="w-full sm:w-72 bg-[#0d1117] border border-[#30363d] rounded-xl px-3.5 py-2 text-sm focus:border-[#58a6ff] focus:outline-none"></select>
-        <button id="btn-refresh" type="button" title="Оновити ролі та канали" class="px-3 py-2 rounded-xl bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] text-sm transition cursor-pointer">
-          <i class="fa-solid fa-arrows-rotate"></i>
+      <div class="sidebar-footer">
+        <button id="btn-logout" type="button" class="nav-item logout-btn" title="Вийти">
+          <i class="fa-solid fa-right-from-bracket nav-icon"></i><span>Вийти</span>
         </button>
       </div>
-    </section>
+    </aside>
 
-    <div id="empty-guilds" class="hidden bg-[#161b22] border border-[#30363d] rounded-2xl p-6 text-center text-sm text-[#8b949e]">
-      Запустіть бота та додайте його на потрібний сервер Discord, щоб налаштувати ролі й логи.
-    </div>
-
-    <div id="config-grid" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
-      <section class="bg-[#161b22] border border-[#30363d] rounded-2xl p-5 space-y-5">
-        <div class="flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-[#238636]/15 text-[#3fb950] flex items-center justify-center">
-              <i class="fa-solid fa-shield-halved"></i>
-            </div>
-            <div>
-              <h2 class="text-sm font-semibold">Автовидача ролі</h2>
-              <p class="text-xs text-[#8b949e]">При вході на сервер</p>
-            </div>
+    <main class="main">
+      <div class="main-inner">
+        <header class="topbar">
+          <div class="topbar-title">
+            <h1 id="page-title">Огляд</h1>
+            <p id="page-subtitle">Стан бота та вибір сервера</p>
           </div>
-          <label class="switch">
-            <input id="cfg-autorole-enabled" type="checkbox">
-            <span class="slider"></span>
-          </label>
+          <div class="topbar-actions">
+            <button id="btn-start" type="button" class="btn btn-success">
+              <i class="fa-solid fa-play"></i><span>Старт</span>
+            </button>
+            <button id="btn-restart" type="button" class="btn btn-ghost">
+              <i class="fa-solid fa-rotate-right"></i><span>Рестарт</span>
+            </button>
+            <button id="btn-stop" type="button" class="btn btn-danger">
+              <i class="fa-solid fa-stop"></i><span>Стоп</span>
+            </button>
+          </div>
+        </header>
+
+        <div id="error-banner" class="hidden error-banner">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <span id="error-banner-text"></span>
         </div>
 
-        <div class="space-y-4">
-          <div class="space-y-1.5">
-            <label for="cfg-autorole-id" class="block text-xs text-[#8b949e]">Роль для видачі</label>
-            <select id="cfg-autorole-id" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm focus:border-[#58a6ff] focus:outline-none"></select>
-            <p id="role-perm-warning" class="hidden text-xs text-[#d29922]"></p>
-          </div>
-
-          <div class="space-y-1.5">
-            <label for="cfg-autorole-delay" class="block text-xs text-[#8b949e]">Затримка (секунди, 0 = одразу)</label>
-            <input id="cfg-autorole-delay" type="number" min="0" max="86400" value="0" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm focus:border-[#58a6ff] focus:outline-none">
-          </div>
-
-          <div class="flex items-center justify-between py-1">
-            <span class="text-sm">Ігнорувати ботів</span>
-            <label class="switch">
-              <input id="cfg-ignore-bots" type="checkbox" checked>
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="flex items-center justify-between py-1">
-            <span class="text-sm">Чекати прийняття правил</span>
-            <label class="switch">
-              <input id="cfg-require-screening" type="checkbox">
-              <span class="slider"></span>
-            </label>
+        <div id="empty-guilds" class="hidden empty-state">
+          <span class="empty-icon"><i class="fa-brands fa-discord"></i></span>
+          <div>
+            <h2>Немає доступних серверів</h2>
+            <p>Запустіть бота та додайте його на потрібний сервер Discord, щоб налаштувати ролі й логи.</p>
           </div>
         </div>
 
-        <button id="btn-save-autorole" type="button" class="w-full bg-[#2f81f7] hover:bg-[#388bfd] rounded-xl py-2.5 text-sm font-medium transition cursor-pointer">
-          <i class="fa-solid fa-floppy-disk mr-1.5"></i>Зберегти налаштування
-        </button>
-      </section>
-
-      <section class="bg-[#161b22] border border-[#30363d] rounded-2xl p-5 space-y-5">
-        <div class="flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-[#2f81f7]/15 text-[#58a6ff] flex items-center justify-center">
-              <i class="fa-solid fa-scroll"></i>
+        <section id="section-overview" class="panel-section space-y-5">
+          <div class="card hero-card">
+            <div class="hero-identity">
+              <img id="bot-avatar" src="" alt="" class="hidden bot-avatar">
+              <div id="bot-avatar-fallback" class="bot-avatar bot-avatar-fallback">
+                <i class="fa-solid fa-robot"></i>
+              </div>
+              <div class="hero-info">
+                <div class="hero-name-row">
+                  <h2 id="bot-name">RoleBot</h2>
+                  <span id="status-badge" class="status-badge stopped">
+                    <span id="status-dot" class="status-dot"></span>
+                    <span id="status-text">Зупинено</span>
+                  </span>
+                </div>
+                <p id="bot-meta" class="hero-meta">Очікування підключення</p>
+              </div>
             </div>
-            <div>
-              <h2 class="text-sm font-semibold">Логи в канал</h2>
-              <p class="text-xs text-[#8b949e]">Наприклад, #private</p>
-            </div>
-          </div>
-          <label class="switch">
-            <input id="cfg-log-enabled" type="checkbox">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="space-y-4">
-          <div class="space-y-1.5">
-            <label for="cfg-log-channel" class="block text-xs text-[#8b949e]">Текстовий канал</label>
-            <select id="cfg-log-channel" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm focus:border-[#58a6ff] focus:outline-none"></select>
+            <div class="hero-decoration" aria-hidden="true"><i class="fa-brands fa-discord"></i></div>
           </div>
 
-          <div class="space-y-2.5 pt-1">
-            <div class="flex items-center justify-between">
-              <span class="text-sm">Вхід учасників</span>
-              <label class="switch">
-                <input id="cfg-log-join" type="checkbox" checked>
-                <span class="slider"></span>
-              </label>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <span class="stat-icon"><i class="fa-solid fa-server"></i></span>
+              <div>
+                <span class="stat-label">Серверів</span>
+                <strong id="stat-guilds">—</strong>
+              </div>
             </div>
-            <div class="flex items-center justify-between">
-              <span class="text-sm">Вихід учасників</span>
-              <label class="switch">
-                <input id="cfg-log-leave" type="checkbox" checked>
-                <span class="slider"></span>
-              </label>
+            <div class="stat-card">
+              <span class="stat-icon"><i class="fa-solid fa-wifi"></i></span>
+              <div>
+                <span class="stat-label">Пінг</span>
+                <strong id="stat-ping">—</strong>
+              </div>
             </div>
-            <div class="flex items-center justify-between">
-              <span class="text-sm">Зміна ролей</span>
-              <label class="switch">
-                <input id="cfg-log-roles" type="checkbox" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="text-sm">Бани та розбани</span>
-              <label class="switch">
-                <input id="cfg-log-bans" type="checkbox">
-                <span class="slider"></span>
-              </label>
+            <div class="stat-card">
+              <span class="stat-icon"><i class="fa-solid fa-power-off"></i></span>
+              <div>
+                <span class="stat-label">Аптайм</span>
+                <strong id="stat-uptime">—</strong>
+              </div>
             </div>
           </div>
+
+          <div class="card">
+            <div class="section-head">
+              <div class="section-title">
+                <span class="icon-tile"><i class="fa-brands fa-discord"></i></span>
+                <div>
+                  <h2>Сервер Discord</h2>
+                  <p>Оберіть сервер для налаштування</p>
+                </div>
+              </div>
+            </div>
+            <div class="guild-picker">
+              <select id="guild-select" class="select"></select>
+              <button id="btn-refresh" type="button" title="Оновити ролі та канали" class="btn btn-ghost icon-btn">
+                <i class="fa-solid fa-arrows-rotate"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="quick-grid">
+            <button type="button" class="quick-card" data-goto="autorole">
+              <span class="icon-tile green"><i class="fa-solid fa-shield-halved"></i></span>
+              <span class="quick-text">
+                <strong>Автороль</strong>
+                <small>Видача ролі при вході</small>
+              </span>
+              <i class="fa-solid fa-arrow-right quick-arrow"></i>
+            </button>
+            <button type="button" class="quick-card" data-goto="logs">
+              <span class="icon-tile"><i class="fa-solid fa-scroll"></i></span>
+              <span class="quick-text">
+                <strong>Логи</strong>
+                <small>Події сервера в каналі</small>
+              </span>
+              <i class="fa-solid fa-arrow-right quick-arrow"></i>
+            </button>
+          </div>
+        </section>
+
+        <div id="config-grid">
+          <section id="section-autorole" class="panel-section hidden">
+            <div class="card settings-card">
+              <div class="section-head">
+                <div class="section-title">
+                  <span class="icon-tile green"><i class="fa-solid fa-shield-halved"></i></span>
+                  <div>
+                    <h2>Автовидача ролі</h2>
+                    <p>При вході на сервер</p>
+                  </div>
+                </div>
+                <label class="switch">
+                  <input id="cfg-autorole-enabled" type="checkbox">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="settings-body">
+                <div class="field">
+                  <label for="cfg-autorole-id">Роль для видачі</label>
+                  <select id="cfg-autorole-id" class="select"></select>
+                  <p id="role-perm-warning" class="hidden warning-text"></p>
+                </div>
+
+                <div class="field">
+                  <label for="cfg-autorole-delay">Затримка (секунди, 0 = одразу)</label>
+                  <input id="cfg-autorole-delay" type="number" min="0" max="86400" value="0" class="input">
+                </div>
+
+                <div class="setting-row">
+                  <div>
+                    <span class="setting-name">Ігнорувати ботів</span>
+                    <span class="setting-hint">Не видавати роль ботам</span>
+                  </div>
+                  <label class="switch">
+                    <input id="cfg-ignore-bots" type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </div>
+
+                <div class="setting-row">
+                  <div>
+                    <span class="setting-name">Чекати прийняття правил</span>
+                    <span class="setting-hint">Видавати роль після скринінгу</span>
+                  </div>
+                  <label class="switch">
+                    <input id="cfg-require-screening" type="checkbox">
+                    <span class="slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="settings-foot">
+                <button id="btn-save-autorole" type="button" class="btn btn-primary btn-block">
+                  <i class="fa-solid fa-floppy-disk"></i>Зберегти налаштування
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section id="section-logs" class="panel-section hidden">
+            <div class="card settings-card">
+              <div class="section-head">
+                <div class="section-title">
+                  <span class="icon-tile"><i class="fa-solid fa-scroll"></i></span>
+                  <div>
+                    <h2>Логи в канал</h2>
+                    <p>Наприклад, #private</p>
+                  </div>
+                </div>
+                <label class="switch">
+                  <input id="cfg-log-enabled" type="checkbox">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="settings-body">
+                <div class="field">
+                  <label for="cfg-log-channel">Текстовий канал</label>
+                  <select id="cfg-log-channel" class="select"></select>
+                </div>
+
+                <div class="settings-group">
+                  <span class="group-label">Події</span>
+
+                  <div class="setting-row">
+                    <div><span class="setting-name">Вхід учасників</span></div>
+                    <label class="switch">
+                      <input id="cfg-log-join" type="checkbox" checked>
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+
+                  <div class="setting-row">
+                    <div><span class="setting-name">Вихід учасників</span></div>
+                    <label class="switch">
+                      <input id="cfg-log-leave" type="checkbox" checked>
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+
+                  <div class="setting-row">
+                    <div><span class="setting-name">Зміна ролей</span></div>
+                    <label class="switch">
+                      <input id="cfg-log-roles" type="checkbox" checked>
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+
+                  <div class="setting-row">
+                    <div><span class="setting-name">Бани та розбани</span></div>
+                    <label class="switch">
+                      <input id="cfg-log-bans" type="checkbox">
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-foot settings-foot-split">
+                <button id="btn-test-log" type="button" class="btn btn-ghost btn-block">
+                  <i class="fa-solid fa-paper-plane"></i>Тест
+                </button>
+                <button id="btn-save-logs" type="button" class="btn btn-primary btn-block">
+                  <i class="fa-solid fa-floppy-disk"></i>Зберегти
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
 
-        <div class="flex gap-2.5">
-          <button id="btn-test-log" type="button" class="flex-1 bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] rounded-xl py-2.5 text-sm font-medium transition cursor-pointer">
-            <i class="fa-solid fa-paper-plane mr-1.5"></i>Тест
-          </button>
-          <button id="btn-save-logs" type="button" class="flex-1 bg-[#2f81f7] hover:bg-[#388bfd] rounded-xl py-2.5 text-sm font-medium transition cursor-pointer">
-            <i class="fa-solid fa-floppy-disk mr-1.5"></i>Зберегти
-          </button>
-        </div>
-      </section>
-    </div>
-
-    <section class="bg-[#161b22] border border-[#30363d] rounded-2xl p-5 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold flex items-center gap-2">
-          <i class="fa-solid fa-clock-rotate-left text-[#8b949e]"></i>
-          Останні події
-        </h2>
-        <button id="btn-refresh-events" type="button" class="text-xs text-[#58a6ff] hover:underline cursor-pointer">Оновити</button>
+        <section id="section-events" class="panel-section hidden">
+          <div class="card events-card">
+            <div class="section-head">
+              <div class="section-title">
+                <span class="icon-tile"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                <div>
+                  <h2>Останні події</h2>
+                  <p>Журнал дій бота та помилок</p>
+                </div>
+              </div>
+              <button id="btn-refresh-events" type="button" class="btn btn-ghost btn-sm">
+                <i class="fa-solid fa-rotate-right"></i>Оновити
+              </button>
+            </div>
+            <div id="events-list" class="events-list"></div>
+          </div>
+        </section>
       </div>
-      <div id="events-list" class="max-h-72 overflow-y-auto divide-y divide-[#21262d] text-sm"></div>
-    </section>
+    </main>
   </div>
 
-  <div id="toast" class="hidden fixed bottom-5 right-5 max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-xl border"></div>
+  <div id="toast" class="hidden toast"></div>
 
   <script src="/app.js"></script>
 </body>

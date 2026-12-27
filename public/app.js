@@ -3,16 +3,34 @@ const el = (id) => document.getElementById(id);
 const state = {
   guildId: null,
   guilds: [],
+  guildsLoaded: false,
+  section: 'overview',
   pollTimer: null
+};
+
+const sections = {
+  overview: {
+    title: 'Огляд',
+    subtitle: 'Стан бота та вибір сервера'
+  },
+  autorole: {
+    title: 'Автороль',
+    subtitle: 'Автоматична видача ролі новим учасникам'
+  },
+  logs: {
+    title: 'Логи',
+    subtitle: 'Події сервера в текстовому каналі'
+  },
+  events: {
+    title: 'Останні події',
+    subtitle: 'Журнал дій бота та помилок'
+  }
 };
 
 function showToast(message, type = 'success') {
   const toast = el('toast');
   toast.textContent = message;
-  toast.className =
-    type === 'error'
-      ? 'fixed bottom-5 right-5 max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-xl border bg-[#2d1215] border-[#f85149]/50 text-[#ff7b72]'
-      : 'fixed bottom-5 right-5 max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-xl border bg-[#12261e] border-[#3fb950]/50 text-[#56d364]';
+  toast.className = `toast ${type === 'error' ? 'error' : 'success'}`;
   clearTimeout(toast._timer);
   toast._timer = setTimeout(() => toast.classList.add('hidden'), 3200);
 }
@@ -38,6 +56,33 @@ async function api(url, options = {}) {
   return data;
 }
 
+function showSection(name) {
+  const key = sections[name] ? name : 'overview';
+  state.section = key;
+
+  document.querySelectorAll('.nav-item[data-section]').forEach((button) => {
+    const active = button.dataset.section === key;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+
+  el('page-title').textContent = sections[key].title;
+  el('page-subtitle').textContent = sections[key].subtitle;
+
+  document.querySelectorAll('.panel-section').forEach((section) => {
+    section.classList.add('hidden');
+  });
+
+  const noGuilds = state.guildsLoaded && state.guilds.length === 0;
+  const needsGuild = key === 'autorole' || key === 'logs';
+
+  el('empty-guilds').classList.toggle('hidden', !(noGuilds && key !== 'events'));
+
+  if (needsGuild && state.guilds.length === 0) return;
+  el(`section-${key}`).classList.remove('hidden');
+}
+
 function showLogin() {
   clearInterval(state.pollTimer);
   state.pollTimer = null;
@@ -49,6 +94,7 @@ function showLogin() {
 function showApp() {
   el('login-view').classList.add('hidden');
   el('app-view').classList.remove('hidden');
+  showSection(state.section);
   clearInterval(state.pollTimer);
   state.pollTimer = setInterval(() => {
     refreshStatus().catch(() => {});
@@ -71,16 +117,15 @@ function formatUptime(ms) {
 
 function renderStatus(data) {
   const map = {
-    online: { text: 'Онлайн', dot: 'bg-[#3fb950]', badge: 'bg-[#238636]/20 text-[#3fb950]' },
-    starting: { text: 'Запуск...', dot: 'bg-[#d29922]', badge: 'bg-[#9e6a03]/20 text-[#d29922]' },
-    stopping: { text: 'Зупинка...', dot: 'bg-[#d29922]', badge: 'bg-[#9e6a03]/20 text-[#d29922]' },
-    error: { text: 'Помилка', dot: 'bg-[#f85149]', badge: 'bg-[#da3633]/20 text-[#ff7b72]' },
-    stopped: { text: 'Зупинено', dot: 'bg-[#8b949e]', badge: 'bg-[#30363d] text-[#8b949e]' }
+    online: { text: 'Онлайн', badge: 'online' },
+    starting: { text: 'Запуск...', badge: 'starting' },
+    stopping: { text: 'Зупинка...', badge: 'stopping' },
+    error: { text: 'Помилка', badge: 'error' },
+    stopped: { text: 'Зупинено', badge: 'stopped' }
   };
 
   const style = map[data.status] || map.stopped;
-  el('status-badge').className = `inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full ${style.badge}`;
-  el('status-dot').className = `w-2 h-2 rounded-full ${style.dot}`;
+  el('status-badge').className = `status-badge ${style.badge}`;
   el('status-text').textContent = style.text;
   el('bot-name').textContent = data.tag || 'RoleBot';
 
@@ -93,9 +138,14 @@ function renderStatus(data) {
     el('bot-avatar-fallback').classList.remove('hidden');
   }
 
+  const pingText = data.ping !== null && data.ping !== undefined ? `${data.ping} мс` : '—';
+  const uptimeText = formatUptime(data.uptimeMs);
+  el('stat-guilds').textContent = data.online ? data.guildCount : '—';
+  el('stat-ping').textContent = data.online ? pingText : '—';
+  el('stat-uptime').textContent = data.online ? uptimeText : '—';
+
   if (data.online) {
-    const pingText = data.ping !== null ? `${data.ping} мс` : '—';
-    el('bot-meta').textContent = `Серверів: ${data.guildCount} · Пінг: ${pingText} · Аптайм: ${formatUptime(data.uptimeMs)}`;
+    el('bot-meta').textContent = `Серверів: ${data.guildCount} · Пінг: ${pingText} · Аптайм: ${uptimeText}`;
   } else if (!data.tokenConfigured) {
     el('bot-meta').textContent = 'Додайте DISCORD_TOKEN у .env';
   } else {
@@ -124,17 +174,16 @@ async function refreshStatus() {
 async function refreshGuilds() {
   const { guilds } = await api('/api/guilds');
   state.guilds = guilds;
+  state.guildsLoaded = true;
   const select = el('guild-select');
   select.innerHTML = '';
 
   if (!guilds.length) {
     state.guildId = null;
-    el('config-grid').classList.add('hidden');
-    el('empty-guilds').classList.remove('hidden');
+    showSection(state.section);
     return;
   }
 
-  el('empty-guilds').classList.add('hidden');
   for (const guild of guilds) {
     const option = document.createElement('option');
     option.value = guild.id;
@@ -146,6 +195,7 @@ async function refreshGuilds() {
   state.guildId = stillExists ? state.guildId : guilds[0].id;
   select.value = state.guildId;
   await loadGuildDetails(state.guildId);
+  showSection(state.section);
 }
 
 async function loadGuildDetails(guildId) {
@@ -171,11 +221,10 @@ async function loadGuildDetails(guildId) {
   const warning = el('role-perm-warning');
   if (!details.canManageRoles) {
     warning.textContent = 'Боту бракує права Manage Roles на цьому сервері.';
-    warning.classList.remove('hidden');
   } else {
     warning.textContent = `Підніміть роль "${details.botHighestRole}" вище за автороль у Discord.`;
-    warning.classList.remove('hidden');
   }
+  warning.classList.remove('hidden');
 
   const channelSelect = el('cfg-log-channel');
   channelSelect.innerHTML = '';
@@ -206,8 +255,6 @@ async function loadGuildDetails(guildId) {
   el('cfg-log-leave').checked = Boolean(cfg.logLeave);
   el('cfg-log-roles').checked = Boolean(cfg.logRoles);
   el('cfg-log-bans').checked = Boolean(cfg.logBans);
-
-  el('config-grid').classList.remove('hidden');
 }
 
 async function saveConfig() {
@@ -241,38 +288,38 @@ async function refreshEvents() {
 
   if (!events.length) {
     const empty = document.createElement('p');
-    empty.className = 'py-4 text-center text-[#8b949e] text-xs';
+    empty.className = 'events-empty';
     empty.textContent = 'Подій поки немає';
     container.appendChild(empty);
     return;
   }
 
-  const colors = {
-    error: 'text-[#ff7b72]',
-    warn: 'text-[#d29922]',
-    info: 'text-[#58a6ff]'
+  const levels = {
+    error: 'error',
+    warn: 'warn',
+    info: 'info'
   };
 
   for (const item of events) {
     const row = document.createElement('div');
-    row.className = 'py-2.5 flex items-start justify-between gap-3';
+    row.className = 'event-row';
 
     const left = document.createElement('div');
-    left.className = 'min-w-0';
+    left.className = 'event-left';
 
     const msg = document.createElement('p');
-    msg.className = 'text-[#e6edf3] break-words';
+    msg.className = 'event-message';
     msg.textContent = item.message;
 
     const tag = document.createElement('span');
-    tag.className = `text-[11px] font-mono ${colors[item.level] || colors.info}`;
+    tag.className = `event-tag ${levels[item.level] || levels.info}`;
     tag.textContent = item.eventType;
 
     left.appendChild(tag);
     left.appendChild(msg);
 
     const time = document.createElement('span');
-    time.className = 'text-xs text-[#8b949e] shrink-0 whitespace-nowrap';
+    time.className = 'event-time';
     time.textContent = new Date(item.createdAt).toLocaleString('uk-UA', {
       day: '2-digit',
       month: '2-digit',
@@ -380,6 +427,14 @@ el('btn-test-log').addEventListener('click', async () => {
 
 el('btn-refresh-events').addEventListener('click', () => {
   refreshEvents().catch((err) => showToast(err.message, 'error'));
+});
+
+document.querySelectorAll('.nav-item[data-section]').forEach((button) => {
+  button.addEventListener('click', () => showSection(button.dataset.section));
+});
+
+document.querySelectorAll('[data-goto]').forEach((button) => {
+  button.addEventListener('click', () => showSection(button.dataset.goto));
 });
 
 api('/api/auth/me')
