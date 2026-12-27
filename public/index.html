@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="uk" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RoleBot Panel</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+  <style>
+    body {
+      background-color: #0d1117;
+      color: #e6edf3;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .switch {
+      position: relative;
+      display: inline-flex;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background-color: #30363d;
+      border-radius: 9999px;
+      transition: background-color 0.2s ease;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 3px;
+      top: 3px;
+      background-color: #ffffff;
+      border-radius: 9999px;
+      transition: transform 0.2s ease;
+    }
+    .switch input:checked + .slider {
+      background-color: #2f81f7;
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(20px);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div id="login-view" class="hidden min-h-screen flex items-center justify-center p-4">
+    <form id="login-form" class="w-full max-w-sm bg-[#161b22] border border-[#30363d] rounded-2xl p-6 shadow-xl space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-[#2f81f7]/15 text-[#58a6ff] flex items-center justify-center text-xl">
+          <i class="fa-solid fa-robot"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-semibold leading-tight">RoleBot Panel</h1>
+          <p class="text-xs text-[#8b949e]">Керування ботом</p>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <label for="login-password" class="block text-sm text-[#8b949e]">Пароль адміністратора</label>
+        <input
+          id="login-password"
+          type="password"
+          required
+          autocomplete="current-password"
+          placeholder="Введіть пароль"
+          class="w-full bg-[#0d1117] border border-[#30363d] focus:border-[#58a6ff] focus:outline-none rounded-xl px-4 py-2.5 text-sm"
+        >
+      </div>
+
+      <p id="login-error" class="hidden text-sm text-[#f85149]"></p>
+
+      <button
+        type="submit"
+        class="w-full bg-[#2f81f7] hover:bg-[#388bfd] active:scale-[0.99] transition rounded-xl py-2.5 text-sm font-medium text-white cursor-pointer"
+      >
+        <i class="fa-solid fa-lock mr-2"></i>Увійти
+      </button>
+    </form>
+  </div>
+
+  <div id="app-view" class="hidden max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
+    <header class="bg-[#161b22] border border-[#30363d] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <img id="bot-avatar" src="" alt="" class="hidden w-12 h-12 rounded-2xl object-cover border border-[#30363d]">
+        <div id="bot-avatar-fallback" class="w-12 h-12 rounded-2xl bg-[#2f81f7]/15 text-[#58a6ff] flex items-center justify-center text-xl shrink-0">
+          <i class="fa-solid fa-robot"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 id="bot-name" class="text-base sm:text-lg font-semibold truncate">RoleBot</h1>
+            <span id="status-badge" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full bg-[#30363d] text-[#8b949e]">
+              <span id="status-dot" class="w-2 h-2 rounded-full bg-[#8b949e]"></span>
+              <span id="status-text">Зупинено</span>
+            </span>
+          </div>
+          <p id="bot-meta" class="text-xs text-[#8b949e] mt-1">Очікування підключення</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btn-start" type="button" class="px-3.5 py-2 rounded-xl bg-[#238636] hover:bg-[#2ea043] disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-medium transition cursor-pointer">
+          <i class="fa-solid fa-play mr-1.5"></i>Старт
+        </button>
+        <button id="btn-restart" type="button" class="px-3.5 py-2 rounded-xl bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-medium transition cursor-pointer">
+          <i class="fa-solid fa-rotate-right mr-1.5"></i>Рестарт
+        </button>
+        <button id="btn-stop" type="button" class="px-3.5 py-2 rounded-xl bg-[#da3633]/90 hover:bg-[#f85149] disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-medium transition cursor-pointer">
+          <i class="fa-solid fa-stop mr-1.5"></i>Стоп
+        </button>
+        <button id="btn-logout" type="button" title="Вийти" class="px-3 py-2 rounded-xl bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] text-[#8b949e] hover:text-white text-sm transition cursor-pointer">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
+    </header>
+
+    <div id="error-banner" class="hidden bg-[#da3633]/15 border border-[#f85149]/40 text-[#ff7b72] rounded-2xl px-4 py-3 text-sm flex items-center gap-2.5">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <span id="error-banner-text"></span>
+    </div>
+
+    <section class="bg-[#161b22] border border-[#30363d] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 text-sm font-medium text-[#e6edf3]">
+        <i class="fa-solid fa-server text-[#8b949e]"></i>
+        <span>Сервер Discord</span>
+      </div>
+      <div class="flex items-center gap-2 w-full sm:w-auto">
+        <select id="guild-select" class="w-full sm:w-72 bg-[#0d1117] border border-[#30363d] rounded-xl px-3.5 py-2 text-sm focus:border-[#58a6ff] focus:outline-none"></select>
+        <button id="btn-refresh" type="button" title="Оновити ролі та канали" class="px-3 py-2 rounded-xl bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] text-sm transition cursor-pointer">
+          <i class="fa-solid fa-arrows-rotate"></i>
+        </button>
+      </div>
+    </section>
+
+    <div id="empty-guilds" class="hidden bg-[#161b22] border border-[#30363d] rounded-2xl p-6 text-center text-sm text-[#8b949e]">
+      Запустіть бота та додайте його на потрібний сервер Discord, щоб налаштувати ролі й логи.
+    </div>
+
+    <div id="config-grid" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <section class="bg-[#161b22] border border-[#30363d] rounded-2xl p-5 space-y-5">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-[#238636]/15 text-[#3fb950] flex items-center justify-center">
+              <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold">Автовидача ролі</h2>
+              <p class="text-xs text-[#8b949e]">При вході на сервер</p>
+            </div>
+          </div>
+          <label class="switch">
+            <input id="cfg-autorole-enabled" type="checkbox">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="space-y-4">
+          <div class="space-y-1.5">
+            <label for="cfg-autorole-id" class="block text-xs text-[#8b949e]">Роль для видачі</label>
+            <select id="cfg-autorole-id" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm focus:border-[#58a6ff] focus:outline-none"></select>
+            <p id="role-perm-warning" class="hidden text-xs text-[#d29922]"></p>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="cfg-autorole-delay" class="block text-xs text-[#8b949e]">Затримка (секунди, 0 = одразу)</label>
+            <input id="cfg-autorole-delay" type="number" min="0" max="86400" value="0" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm focus:border-[#58a6ff] focus:outline-none">
+          </div>
+
+          <div class="flex items-center justify-between py-1">
+            <span class="text-sm">Ігнорувати ботів</span>
+            <label class="switch">
+              <input id="cfg-ignore-bots" type="checkbox" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="flex items-center justify-between py-1">
+            <span class="text-sm">Чекати прийняття правил</span>
+            <label class="switch">
+              <input id="cfg-require-screening" type="checkbox">
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <button id="btn-save-autorole" type="button" class="w-full bg-[#2f81f7] hover:bg-[#388bfd] rounded-xl py-2.5 text-sm font-medium transition cursor-pointer">
+          <i class="fa-solid fa-floppy-disk mr-1.5"></i>Зберегти налаштування
+        </button>
+      </section>
+
+      <section class="bg-[#161b22] border border-[#30363d] rounded-2xl p-5 space-y-5">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-[#2f81f7]/15 text-[#58a6ff] flex items-center justify-center">
+              <i class="fa-solid fa-scroll"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold">Логи в канал</h2>
+              <p class="text-xs text-[#8b949e]">Наприклад, #private</p>
+            </div>
+          </div>
+          <label class="switch">
+            <input id="cfg-log-enabled" type="checkbox">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="space-y-4">
+          <div class="space-y-1.5">
+            <label for="cfg-log-channel" class="block text-xs text-[#8b949e]">Текстовий канал</label>
+            <select id="cfg-log-channel" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm focus:border-[#58a6ff] focus:outline-none"></select>
+          </div>
+
+          <div class="space-y-2.5 pt-1">
+            <div class="flex items-center justify-between">
+              <span class="text-sm">Вхід учасників</span>
+              <label class="switch">
+                <input id="cfg-log-join" type="checkbox" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-sm">Вихід учасників</span>
+              <label class="switch">
+                <input id="cfg-log-leave" type="checkbox" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-sm">Зміна ролей</span>
+              <label class="switch">
+                <input id="cfg-log-roles" type="checkbox" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-sm">Бани та розбани</span>
+              <label class="switch">
+                <input id="cfg-log-bans" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex gap-2.5">
+          <button id="btn-test-log" type="button" class="flex-1 bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] rounded-xl py-2.5 text-sm font-medium transition cursor-pointer">
+            <i class="fa-solid fa-paper-plane mr-1.5"></i>Тест
+          </button>
+          <button id="btn-save-logs" type="button" class="flex-1 bg-[#2f81f7] hover:bg-[#388bfd] rounded-xl py-2.5 text-sm font-medium transition cursor-pointer">
+            <i class="fa-solid fa-floppy-disk mr-1.5"></i>Зберегти
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <section class="bg-[#161b22] border border-[#30363d] rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold flex items-center gap-2">
+          <i class="fa-solid fa-clock-rotate-left text-[#8b949e]"></i>
+          Останні події
+        </h2>
+        <button id="btn-refresh-events" type="button" class="text-xs text-[#58a6ff] hover:underline cursor-pointer">Оновити</button>
+      </div>
+      <div id="events-list" class="max-h-72 overflow-y-auto divide-y divide-[#21262d] text-sm"></div>
+    </section>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 right-5 max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-xl border"></div>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+
+    const state = {
+      guildId: null,
+      guilds: [],
+      pollTimer: null
+    };
+
+    function showToast(message, type = 'success') {
+      const toast = el('toast');
+      toast.textContent = message;
+      toast.className =
+        type === 'error'
+          ? 'fixed bottom-5 right-5 max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-xl border bg-[#2d1215] border-[#f85149]/50 text-[#ff7b72]'
+          : 'fixed bottom-5 right-5 max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-xl border bg-[#12261e] border-[#3fb950]/50 text-[#56d364]';
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.add('hidden'), 3200);
+    }
+
+    async function api(url, options = {}) {
+      const res = await fetch(url, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options.headers || {})
+        }
+      });
+
+      if (res.status === 401 && url !== '/api/auth/login') {
+        showLogin();
+        throw new Error('Потрібна авторизація');
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function showLogin() {
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
+      el('app-view').classList.add('hidden');
+      el('login-view').classList.remove('hidden');
+      el('login-password').focus();
+    }
+
+    function showApp() {
+      el('login-view').classList.add('hidden');
+      el('app-view').classList.remove('hidden');
+      clearInterval(state.pollTimer);
+      state.pollTimer = setInterval(() => {
+        refreshStatus().catch(() => {});
+        refreshEvents().catch(() => {});
+      }, 15000);
+    }
+
+    function formatUptime(ms) {
+      if (!ms || ms < 1000) return '0с';
+      const totalSec = Math.floor(ms / 1000);
+      const d = Math.floor(totalSec / 86400);
+      const h = Math.floor((totalSec % 86400) / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      if (d > 0) return `${d}д ${h}г`;
+      if (h > 0) return `${h}г ${m}хв`;
+      if (m > 0) return `${m}хв ${s}с`;
+      return `${s}с`;
+    }
+
+    function renderStatus(data) {
+      const map = {
+        online: { text: 'Онлайн', dot: 'bg-[#3fb950]', badge: 'bg-[#238636]/20 text-[#3fb950]' },
+        starting: { text: 'Запуск...', dot: 'bg-[#d29922]', badge: 'bg-[#9e6a03]/20 text-[#d29922]' },
+        stopping: { text: 'Зупинка...', dot: 'bg-[#d29922]', badge: 'bg-[#9e6a03]/20 text-[#d29922]' },
+        error: { text: 'Помилка', dot: 'bg-[#f85149]', badge: 'bg-[#da3633]/20 text-[#ff7b72]' },
+        stopped: { text: 'Зупинено', dot: 'bg-[#8b949e]', badge: 'bg-[#30363d] text-[#8b949e]' }
+      };
+
+      const style = map[data.status] || map.stopped;
+      el('status-badge').className = `inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full ${style.badge}`;
+      el('status-dot').className = `w-2 h-2 rounded-full ${style.dot}`;
+      el('status-text').textContent = style.text;
+      el('bot-name').textContent = data.tag || 'RoleBot';
+
+      if (data.avatarUrl) {
+        el('bot-avatar').src = data.avatarUrl;
+        el('bot-avatar').classList.remove('hidden');
+        el('bot-avatar-fallback').classList.add('hidden');
+      } else {
+        el('bot-avatar').classList.add('hidden');
+        el('bot-avatar-fallback').classList.remove('hidden');
+      }
+
+      if (data.online) {
+        const pingText = data.ping !== null ? `${data.ping} мс` : '—';
+        el('bot-meta').textContent = `Серверів: ${data.guildCount} · Пінг: ${pingText} · Аптайм: ${formatUptime(data.uptimeMs)}`;
+      } else if (!data.tokenConfigured) {
+        el('bot-meta').textContent = 'Додайте DISCORD_TOKEN у .env';
+      } else {
+        el('bot-meta').textContent = 'Gateway відключено';
+      }
+
+      const busy = data.status === 'starting' || data.status === 'stopping';
+      el('btn-start').disabled = busy || data.online;
+      el('btn-stop').disabled = busy || data.status === 'stopped';
+      el('btn-restart').disabled = busy;
+
+      if (data.lastError) {
+        el('error-banner-text').textContent = data.lastError;
+        el('error-banner').classList.remove('hidden');
+      } else {
+        el('error-banner').classList.add('hidden');
+      }
+    }
+
+    async function refreshStatus() {
+      const data = await api('/api/status');
+      renderStatus(data);
+      return data;
+    }
+
+    async function refreshGuilds() {
+      const { guilds } = await api('/api/guilds');
+      state.guilds = guilds;
+      const select = el('guild-select');
+      select.innerHTML = '';
+
+      if (!guilds.length) {
+        state.guildId = null;
+        el('config-grid').classList.add('hidden');
+        el('empty-guilds').classList.remove('hidden');
+        return;
+      }
+
+      el('empty-guilds').classList.add('hidden');
+      for (const guild of guilds) {
+        const option = document.createElement('option');
+        option.value = guild.id;
+        option.textContent = `${guild.name} (${guild.memberCount})`;
+        select.appendChild(option);
+      }
+
+      const stillExists = guilds.some((g) => g.id === state.guildId);
+      state.guildId = stillExists ? state.guildId : guilds[0].id;
+      select.value = state.guildId;
+      await loadGuildDetails(state.guildId);
+    }
+
+    async function loadGuildDetails(guildId) {
+      if (!guildId) return;
+      const details = await api(`/api/guilds/${guildId}`);
+
+      const roleSelect = el('cfg-autorole-id');
+      roleSelect.innerHTML = '';
+      const emptyRole = document.createElement('option');
+      emptyRole.value = '';
+      emptyRole.textContent = '— Оберіть роль —';
+      roleSelect.appendChild(emptyRole);
+
+      for (const role of details.roles) {
+        const option = document.createElement('option');
+        option.value = role.id;
+        const suffix = role.managed ? ' (бот)' : !role.assignable ? ' (немає прав)' : '';
+        option.textContent = `${role.name}${suffix}`;
+        if (!role.assignable) option.disabled = true;
+        roleSelect.appendChild(option);
+      }
+
+      const warning = el('role-perm-warning');
+      if (!details.canManageRoles) {
+        warning.textContent = 'Боту бракує права Manage Roles на цьому сервері.';
+        warning.classList.remove('hidden');
+      } else {
+        warning.textContent = `Підніміть роль "${details.botHighestRole}" вище за автороль у Discord.`;
+        warning.classList.remove('hidden');
+      }
+
+      const channelSelect = el('cfg-log-channel');
+      channelSelect.innerHTML = '';
+      const emptyChannel = document.createElement('option');
+      emptyChannel.value = '';
+      emptyChannel.textContent = '— Оберіть канал —';
+      channelSelect.appendChild(emptyChannel);
+
+      for (const ch of details.channels) {
+        const option = document.createElement('option');
+        option.value = ch.id;
+        const prefix = ch.parentName ? `${ch.parentName} / ` : '';
+        const suffix = ch.canSend ? '' : ' (немає прав)';
+        option.textContent = `${prefix}#${ch.name}${suffix}`;
+        channelSelect.appendChild(option);
+      }
+
+      const cfg = details.config;
+      el('cfg-autorole-enabled').checked = Boolean(cfg.autoroleEnabled);
+      roleSelect.value = cfg.autoroleId || '';
+      el('cfg-autorole-delay').value = cfg.autoroleDelaySec || 0;
+      el('cfg-ignore-bots').checked = Boolean(cfg.ignoreBots);
+      el('cfg-require-screening').checked = Boolean(cfg.requireScreening);
+
+      el('cfg-log-enabled').checked = Boolean(cfg.logEnabled);
+      channelSelect.value = cfg.logChannelId || '';
+      el('cfg-log-join').checked = Boolean(cfg.logJoin);
+      el('cfg-log-leave').checked = Boolean(cfg.logLeave);
+      el('cfg-log-roles').checked = Boolean(cfg.logRoles);
+      el('cfg-log-bans').checked = Boolean(cfg.logBans);
+
+      el('config-grid').classList.remove('hidden');
+    }
+
+    async function saveConfig() {
+      if (!state.guildId) return;
+      const payload = {
+        autoroleEnabled: el('cfg-autorole-enabled').checked,
+        autoroleId: el('cfg-autorole-id').value || null,
+        autoroleDelaySec: Number.parseInt(el('cfg-autorole-delay').value || '0', 10),
+        ignoreBots: el('cfg-ignore-bots').checked,
+        requireScreening: el('cfg-require-screening').checked,
+        logEnabled: el('cfg-log-enabled').checked,
+        logChannelId: el('cfg-log-channel').value || null,
+        logJoin: el('cfg-log-join').checked,
+        logLeave: el('cfg-log-leave').checked,
+        logRoles: el('cfg-log-roles').checked,
+        logBans: el('cfg-log-bans').checked
+      };
+
+      await api(`/api/guilds/${state.guildId}/config`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      showToast('Налаштування збережено');
+      await refreshEvents();
+    }
+
+    async function refreshEvents() {
+      const { events } = await api('/api/events?limit=50');
+      const container = el('events-list');
+      container.innerHTML = '';
+
+      if (!events.length) {
+        const empty = document.createElement('p');
+        empty.className = 'py-4 text-center text-[#8b949e] text-xs';
+        empty.textContent = 'Подій поки немає';
+        container.appendChild(empty);
+        return;
+      }
+
+      const colors = {
+        error: 'text-[#ff7b72]',
+        warn: 'text-[#d29922]',
+        info: 'text-[#58a6ff]'
+      };
+
+      for (const item of events) {
+        const row = document.createElement('div');
+        row.className = 'py-2.5 flex items-start justify-between gap-3';
+
+        const left = document.createElement('div');
+        left.className = 'min-w-0';
+
+        const msg = document.createElement('p');
+        msg.className = 'text-[#e6edf3] break-words';
+        msg.textContent = item.message;
+
+        const tag = document.createElement('span');
+        tag.className = `text-[11px] font-mono ${colors[item.level] || colors.info}`;
+        tag.textContent = item.eventType;
+
+        left.appendChild(tag);
+        left.appendChild(msg);
+
+        const time = document.createElement('span');
+        time.className = 'text-xs text-[#8b949e] shrink-0 whitespace-nowrap';
+        time.textContent = new Date(item.createdAt).toLocaleString('uk-UA', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+
+        row.appendChild(left);
+        row.appendChild(time);
+        container.appendChild(row);
+      }
+    }
+
+    async function bootstrap() {
+      showApp();
+      await refreshStatus();
+      await refreshGuilds();
+      await refreshEvents();
+    }
+
+    el('login-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      el('login-error').classList.add('hidden');
+      try {
+        await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ password: el('login-password').value })
+        });
+        el('login-password').value = '';
+        await bootstrap();
+      } catch (err) {
+        el('login-error').textContent = err.message;
+        el('login-error').classList.remove('hidden');
+      }
+    });
+
+    el('btn-logout').addEventListener('click', async () => {
+      await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+      showLogin();
+    });
+
+    for (const action of ['start', 'stop', 'restart']) {
+      el(`btn-${action}`).addEventListener('click', async () => {
+        try {
+          el('btn-start').disabled = true;
+          el('btn-stop').disabled = true;
+          el('btn-restart').disabled = true;
+          const status = await api(`/api/bot/${action}`, { method: 'POST' });
+          renderStatus(status);
+          await refreshGuilds();
+          await refreshEvents();
+          showToast(action === 'stop' ? 'Бота зупинено' : 'Команду виконано');
+        } catch (err) {
+          showToast(err.message, 'error');
+          await refreshStatus().catch(() => {});
+          await refreshEvents().catch(() => {});
+        }
+      });
+    }
+
+    el('guild-select').addEventListener('change', async (event) => {
+      state.guildId = event.target.value;
+      try {
+        await loadGuildDetails(state.guildId);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    el('btn-refresh').addEventListener('click', async () => {
+      try {
+        await refreshGuilds();
+        showToast('Список оновлено');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    el('btn-save-autorole').addEventListener('click', () => {
+      saveConfig().catch((err) => showToast(err.message, 'error'));
+    });
+
+    el('btn-save-logs').addEventListener('click', () => {
+      saveConfig().catch((err) => showToast(err.message, 'error'));
+    });
+
+    el('btn-test-log').addEventListener('click', async () => {
+      const channelId = el('cfg-log-channel').value;
+      if (!state.guildId || !channelId) {
+        showToast('Спочатку оберіть канал логів', 'error');
+        return;
+      }
+      try {
+        await api(`/api/guilds/${state.guildId}/test-log`, {
+          method: 'POST',
+          body: JSON.stringify({ channelId })
+        });
+        showToast('Тестове повідомлення надіслано');
+        await refreshEvents();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    el('btn-refresh-events').addEventListener('click', () => {
+      refreshEvents().catch((err) => showToast(err.message, 'error'));
+    });
+
+    api('/api/auth/me')
+      .then((data) => {
+        if (data.authenticated) return bootstrap();
+        showLogin();
+      })
+      .catch(() => showLogin());
+  </script>
+</body>
+</html>

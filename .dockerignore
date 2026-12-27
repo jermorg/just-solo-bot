@@ -1,0 +1,35 @@
+# VCS
+.git
+.gitignore
+
+# Dependencies (installed inside the image)
+node_modules
+
+# Secrets / local env
+.env
+.env.*
+
+# Local runtime data
+data
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea
+.vscode
+
+# Not needed in the build context
+README.md
+compose.yaml
+Dockerfile
+.dockerignore
+coverage
+dist
