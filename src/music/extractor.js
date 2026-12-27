@@ -108,6 +108,17 @@ function cleanFilenameTitle(filename, fallback) {
   return String(filename).replace(/\.[a-z0-9]{2,5}$/i, '').trim() || fallback;
 }
 
+function pickThumbnail(info) {
+  const candidates = [];
+  if (typeof info?.thumbnail === 'string') candidates.push(info.thumbnail);
+  if (Array.isArray(info?.thumbnails)) {
+    for (const thumb of info.thumbnails) {
+      if (typeof thumb?.url === 'string') candidates.push(thumb.url);
+    }
+  }
+  return candidates.find((url) => /^https?:\/\//i.test(url)) || null;
+}
+
 async function fetchSingleMetadata(url, config, cookiesPath) {
   const args = [...buildYtdlpBaseArgs(cookiesPath), '--no-playlist', '--dump-single-json', '--skip-download', '--', url];
   const data = await spawnJson('yt-dlp', args, 20000);
@@ -122,6 +133,7 @@ async function fetchSingleMetadata(url, config, cookiesPath) {
     url: data.webpage_url || url,
     title: data.title || titleFromUrl(url),
     duration,
+    thumbnail: pickThumbnail(data),
     direct: false
   };
 }
@@ -237,6 +249,7 @@ export async function fetchTrackInput(input, range, configStore) {
       url: entryUrl,
       title: title || titleFromUrl(entryUrl),
       duration,
+      thumbnail: pickThumbnail(entry),
       direct: false
     });
   }

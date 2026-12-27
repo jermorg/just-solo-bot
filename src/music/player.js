@@ -10,6 +10,7 @@ import {
   joinVoiceChannel
 } from '@discordjs/voice';
 import { resolveAudioStream } from './extractor.js';
+import { errorEmbed, infoEmbed, nowPlayingEmbed } from './messages.js';
 import { formatDuration } from './url.js';
 
 const MAX_HISTORY = 100;
@@ -44,12 +45,16 @@ function callOnStatus(fn, text, info) {
   } catch {}
 }
 
-function sendStatusMessage(state, meta, text, kind) {
+function statusPayload(embed) {
+  return { embeds: [embed], allowedMentions: { parse: [] } };
+}
+
+function sendStatusMessage(state, meta, embed, kind) {
   if (!state?.textChannel?.send || meta.statusDeleted) return;
   if (!meta.statusMsgPromise) {
     meta.statusKind = kind;
     meta.statusMsgPromise = state.textChannel
-      .send({ content: text })
+      .send(statusPayload(embed))
       .then((msg) => {
         if (meta.statusDeleted) return null;
         meta.statusMsg = msg;
@@ -60,7 +65,7 @@ function sendStatusMessage(state, meta, text, kind) {
   }
   meta.statusMsgPromise.then((msg) => {
     if (!msg || meta.statusDeleted) return;
-    msg.edit({ content: text }).catch(() => {});
+    msg.edit(statusPayload(embed)).catch(() => {});
   });
 }
 
@@ -125,11 +130,11 @@ export class MusicManager {
       if (!meta || state.intentionallyStopped || meta.audioStarted) return;
       meta.audioStarted = true;
       if (meta.onStatus) {
-        callOnStatus(meta.onStatus, meta.readyLine, { phase: 'playing' });
+        callOnStatus(meta.onStatus, meta.readyLine, { phase: 'playing', embed: meta.readyEmbed });
         return;
       }
       if (meta.announce) {
-        sendStatusMessage(state, meta, meta.readyLine, 'persistent');
+        sendStatusMessage(state, meta, meta.readyEmbed, 'persistent');
         return;
       }
       if (meta.statusKind === 'temp') {
@@ -160,17 +165,21 @@ export class MusicManager {
         } else {
           errParts.push(meta.stderr || 'FFmpeg завершився з помилкою');
         }
-        const msg = `Помилка відтворення: ${errParts.join(' | ')}. Пропускаю.`;
+        const errorMessage = `${errParts.join(' | ')}. Пропускаю трек.`;
+        const msg = `Помилка відтворення: ${errorMessage}`;
         this.emitEvent('error', 'music_error', guildId, msg);
         if (!meta.audioStarted && meta.onStatus) {
-          callOnStatus(meta.onStatus, msg, { phase: 'error' });
+          callOnStatus(meta.onStatus, msg, {
+            phase: 'error',
+            embed: errorEmbed('Помилка відтворення', errorMessage)
+          });
         } else {
           if (!meta.audioStarted) clearStatusMessage(meta);
-          this.sendText(state, msg);
+          this.sendEmbed(state, errorEmbed('Помилка відтворення', errorMessage));
         }
         if (state.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
           state.ended = true;
-          this.sendText(state, 'Забагато помилок підряд, відтворення зупинено.');
+          this.sendEmbed(state, errorEmbed('Відтворення зупинено', 'Забагато помилок підряд.'));
           this.scheduleIdleLeave(state);
           return;
         }
@@ -189,12 +198,16 @@ export class MusicManager {
       this.killProcesses(state);
       state.consecutiveErrors += 1;
       if (meta?.onStatus && !meta.audioStarted) {
-        callOnStatus(meta.onStatus, msg, { phase: 'error' });
+        callOnStatus(meta.onStatus, msg, {
+          phase: 'error',
+          embed: errorEmbed('Збій плеєра', `${err.message}. Пропускаю трек.`)
+        });
       } else {
-        this.sendText(state, msg);
+        this.sendEmbed(state, errorEmbed('Збій плеєра', `${err.message}. Пропускаю трек.`));
       }
       if (state.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
         state.ended = true;
+        this.sendEmbed(state, errorEmbed('Відтворення зупинено', 'Забагато помилок підряд.'));
         this.scheduleIdleLeave(state);
         return;
       }
@@ -209,9 +222,9 @@ export class MusicManager {
     return this.guilds.get(guildId) || null;
   }
 
-  sendText(state, text) {
+  sendEmbed(state, embed) {
     if (!state?.textChannel?.send) return;
-    state.textChannel.send({ content: text }).catch(() => {});
+    state.textChannel.send(statusPayload(embed)).catch(() => {});
   }
 
   clearIdleTimer(state) {
@@ -225,7 +238,7 @@ export class MusicManager {
     this.clearIdleTimer(state);
     const timeoutSec = this.configStore.getSettings().idle_timeout_sec;
     state.idleTimer = setTimeout(() => {
-      this.sendText(state, 'Виходжу з голосового каналу через простій.');
+      this.sendEmbed(state, infoEmbed('Вихід із каналу', 'Бот вийшов із голосового каналу через простій.'));
       this.leave(state.guildId);
     }, timeoutSec * 1000);
     state.idleTimer.unref?.();
@@ -348,7 +361,7 @@ export class MusicManager {
     if (idleNow) {
       state.index = firstNewIndex;
       state.consecutiveErrors = 0;
-      const started = await this.startCurrentTrack(state, { announce: false, onStatus });
+      const started = await this.startCurrentTrack(state, { announce: true, notifyErrors: false, onStatus });
       return { started: true, ...started };
     }
 
@@ -360,7 +373,7 @@ export class MusicManager {
     };
   }
 
-  async startCurrentTrack(state, { announce = true, onStatus = null } = {}) {
+  async startCurrentTrack(state, { announce = true, notifyErrors = announce, onStatus = null } = {}) {
     const token = ++state.playToken;
     state.intentionallyStopped = true;
     this.clearIdleTimer(state);
@@ -384,15 +397,20 @@ export class MusicManager {
       state.consecutiveErrors += 1;
       const msg = `Не вдалося отримати «${track.title}»: ${err.message}`;
       this.emitEvent('error', 'music_error', state.guildId, msg);
-      if (announce) this.sendText(state, msg);
+      if (announce && notifyErrors) {
+        this.sendEmbed(state, errorEmbed('Не вдалося відтворити трек', `«${track.title}»: ${err.message}`));
+      }
       if (state.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
         state.ended = true;
+        if (announce && notifyErrors) {
+          this.sendEmbed(state, errorEmbed('Відтворення зупинено', 'Забагато помилок підряд.'));
+        }
         this.scheduleIdleLeave(state);
         return { ok: false, message: `${msg}. Зупинено через серію помилок.` };
       }
       if (state.index + 1 < state.queue.length) {
         state.index += 1;
-        return this.startCurrentTrack(state, { announce: true });
+        return this.startCurrentTrack(state, { announce, notifyErrors });
       }
       state.ended = true;
       this.scheduleIdleLeave(state);
@@ -405,6 +423,12 @@ export class MusicManager {
     if (resolved.duration) track.duration = resolved.duration;
 
     const readyLine = `[${state.index + 1}/${state.queue.length}] ${track.title} — ${formatDuration(track.duration)} (${resolved.source})`;
+    const readyEmbed = nowPlayingEmbed({
+      track,
+      position: state.index + 1,
+      total: state.queue.length,
+      source: resolved.source
+    });
     const maxDurationSec = this.configStore.getSettings().max_duration_sec;
     const isPipe = resolved.mode === 'pipe' && Array.isArray(resolved.ytdlpArgs);
     const headersStr = isPipe ? '' : buildFfmpegHeaders(resolved.headers);
@@ -454,6 +478,7 @@ export class MusicManager {
       announce,
       onStatus,
       readyLine,
+      readyEmbed,
       statusKind: null,
       statusMsg: null,
       statusMsgPromise: null,
@@ -530,10 +555,14 @@ export class MusicManager {
               const seconds = Math.ceil(rawSeconds);
               const readyAt = Math.floor(Date.now() / 1000) + seconds;
               const waitText = `⏳ YouTube просить зачекати ~${seconds} с (старт <t:${readyAt}:R>): ${track.title}`;
+              const waitEmbed = infoEmbed(
+                'YouTube просить зачекати',
+                `Старт через ~${seconds} с (<t:${readyAt}:R>). Трек: ${track.title}`
+              );
               if (meta.onStatus) {
-                callOnStatus(meta.onStatus, waitText, { phase: 'waiting', seconds, readyAt });
+                callOnStatus(meta.onStatus, waitText, { phase: 'waiting', seconds, readyAt, embed: waitEmbed });
               } else {
-                sendStatusMessage(state, meta, waitText, meta.announce ? 'persistent' : 'temp');
+                sendStatusMessage(state, meta, waitEmbed, meta.announce ? 'persistent' : 'temp');
               }
             }
           }
@@ -576,7 +605,7 @@ export class MusicManager {
     state.player.play(resource);
 
     this.emitEvent('info', 'music_play', state.guildId, readyLine);
-    return { ok: true, line: readyLine, track, position: state.index + 1, total: state.queue.length };
+    return { ok: true, line: readyLine, embed: readyEmbed, track, position: state.index + 1, total: state.queue.length };
   }
 
   async advanceAfterFinish(state) {
@@ -587,7 +616,7 @@ export class MusicManager {
     }
     state.ended = true;
     this.killProcesses(state);
-    this.sendText(state, 'Черга завершилась.');
+    this.sendEmbed(state, infoEmbed('Черга завершилась', 'Більше треків у черзі немає.'));
     this.scheduleIdleLeave(state);
   }
 
@@ -621,7 +650,7 @@ export class MusicManager {
     }
     state.index += 1;
     state.consecutiveErrors = 0;
-    const res = await this.startCurrentTrack(state, { announce: false, onStatus });
+    const res = await this.startCurrentTrack(state, { announce: true, notifyErrors: false, onStatus });
     return res.ok ? { ok: true, message: res.line } : { ok: false, message: res.message || 'Перемикання скасовано.' };
   }
 
@@ -631,7 +660,7 @@ export class MusicManager {
     const restartedFirst = state.index <= 0;
     state.index = restartedFirst ? 0 : state.index - 1;
     state.consecutiveErrors = 0;
-    const res = await this.startCurrentTrack(state, { announce: false, onStatus });
+    const res = await this.startCurrentTrack(state, { announce: true, notifyErrors: false, onStatus });
     if (!res.ok) return { ok: false, message: res.message || 'Перемикання скасовано.' };
     return { ok: true, message: restartedFirst ? `Перезапущено перший трек: ${res.line}` : res.line };
   }

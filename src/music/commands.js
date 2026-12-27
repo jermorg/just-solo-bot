@@ -1,5 +1,13 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { fetchTrackInput } from './extractor.js';
+import {
+  errorEmbed,
+  infoEmbed,
+  playlistSummaryEmbed,
+  queuedPlaylistEmbed,
+  queuedTrackEmbed,
+  warningEmbed
+} from './messages.js';
 import { inspectInputUrl } from './url.js';
 
 export const musicCommands = [
@@ -22,6 +30,38 @@ export const musicCommands = [
 ].map((cmd) => cmd.toJSON());
 
 const MUSIC_COMMAND_NAMES = new Set(musicCommands.map((c) => c.name));
+
+function ephemeralPayload(embed) {
+  return {
+    embeds: [embed],
+    flags: MessageFlags.Ephemeral,
+    allowedMentions: { parse: [] }
+  };
+}
+
+function editPayload(embed) {
+  return {
+    embeds: [embed],
+    allowedMentions: { parse: [] }
+  };
+}
+
+function playlistSummary(result, queued, from, to) {
+  return playlistSummaryEmbed({
+    playlistTitle: result.playlistTitle,
+    rangeStart: result.rangeStart,
+    rangeEnd: result.rangeEnd,
+    totalInPlaylist: result.totalInPlaylist,
+    addedCount: result.tracks.length,
+    skippedCount: result.skippedCount,
+    capped: result.capped,
+    from,
+    to,
+    firstPosition: queued.started ? null : queued.firstPosition,
+    lastPosition: queued.started ? null : queued.lastPosition,
+    started: queued.started
+  });
+}
 
 export function createMusicInteractionHandler({ musicManager, configStore }) {
   function checkVoiceAccess(interaction, { requireExisting = false } = {}) {
@@ -47,15 +87,18 @@ export function createMusicInteractionHandler({ musicManager, configStore }) {
     if (!interaction.isChatInputCommand()) return false;
     if (!MUSIC_COMMAND_NAMES.has(interaction.commandName)) return false;
 
+    const replyEphemeral = (embed) => interaction.reply(ephemeralPayload(embed));
+    const editEphemeral = (embed) => interaction.editReply(editPayload(embed));
+
     if (!interaction.inGuild()) {
-      await interaction.reply({ content: 'Команди працюють лише на сервері.', flags: MessageFlags.Ephemeral });
+      await replyEphemeral(warningEmbed('Сервер', 'Команди працюють лише на сервері.'));
       return true;
     }
 
     const allowedRaw = configStore.getSettings().allowed_user_ids;
     const allowedUsers = new Set(allowedRaw ? allowedRaw.split(',').filter(Boolean) : []);
     if (allowedUsers.size > 0 && !allowedUsers.has(interaction.user.id)) {
-      await interaction.reply({ content: 'Цей бот доступний лише власнику.', flags: MessageFlags.Ephemeral });
+      await replyEphemeral(warningEmbed('Доступ', 'Цей бот доступний лише власнику.'));
       return true;
     }
 
@@ -63,44 +106,72 @@ export function createMusicInteractionHandler({ musicManager, configStore }) {
       if (interaction.commandName === 'leave') {
         const access = checkVoiceAccess(interaction, { requireExisting: true });
         if (access.error) {
-          await interaction.reply({ content: access.error, flags: MessageFlags.Ephemeral });
+          await replyEphemeral(warningEmbed('Голосовий канал', access.error));
           return true;
         }
-        musicManager.leave(interaction.guildId);
-        await interaction.reply('Вийшов із каналу та очистив чергу.');
+        const left = musicManager.leave(interaction.guildId);
+        await replyEphemeral(
+          left
+            ? infoEmbed('Вихід із каналу', 'Вийшов із каналу та очистив чергу.')
+            : infoEmbed('Голосовий канал', 'Бот не був у голосовому каналі.')
+        );
         return true;
       }
 
       if (interaction.commandName === 'pause') {
         const access = checkVoiceAccess(interaction, { requireExisting: true });
         if (access.error) {
-          await interaction.reply({ content: access.error, flags: MessageFlags.Ephemeral });
+          await replyEphemeral(warningEmbed('Голосовий канал', access.error));
           return true;
         }
         const res = musicManager.togglePause(interaction.guildId);
-        await interaction.reply(res.message);
+        if (!res.ok) {
+          await replyEphemeral(warningEmbed('Пауза', res.message));
+          return true;
+        }
+        const resumed = res.message === 'Відтворення продовжено.';
+        await replyEphemeral(
+          resumed
+            ? infoEmbed('Відтворення продовжено', 'Музику знову чути в голосовому каналі.')
+            : infoEmbed('Пауза', 'Відтворення призупинено.')
+        );
         return true;
       }
 
       if (interaction.commandName === 'next' || interaction.commandName === 'prev') {
         const access = checkVoiceAccess(interaction, { requireExisting: true });
         if (access.error) {
-          await interaction.reply({ content: access.error, flags: MessageFlags.Ephemeral });
+          await replyEphemeral(warningEmbed('Голосовий канал', access.error));
           return true;
         }
-        await interaction.deferReply();
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const res =
           interaction.commandName === 'next'
             ? await musicManager.next(interaction.guildId)
             : await musicManager.prev(interaction.guildId);
-        await interaction.editReply(res.message);
+
+        if (!res.ok) {
+          await editEphemeral(errorEmbed('Не вдалося перемкнути трек', res.message || 'Перемикання скасовано.'));
+          return true;
+        }
+        if (res.message === 'Це був останній трек у черзі.') {
+          await editEphemeral(infoEmbed('Кінець черги', 'Це був останній трек у черзі.'));
+          return true;
+        }
+        const restarted = res.message.startsWith('Перезапущено перший трек');
+        await editEphemeral(
+          infoEmbed(
+            interaction.commandName === 'next' ? 'Наступний трек' : 'Попередній трек',
+            restarted ? 'Перший трек перезапущено.' : 'Трек перемкнуто.'
+          )
+        );
         return true;
       }
 
       if (interaction.commandName === 'play') {
         const access = checkVoiceAccess(interaction);
         if (access.error) {
-          await interaction.reply({ content: access.error, flags: MessageFlags.Ephemeral });
+          await replyEphemeral(warningEmbed('Голосовий канал', access.error));
           return true;
         }
 
@@ -109,47 +180,72 @@ export function createMusicInteractionHandler({ musicManager, configStore }) {
         const to = interaction.options.getInteger('to');
 
         if (from !== null && to !== null && to < from) {
-          await interaction.reply({ content: 'Параметр to не може бути меншим за from.', flags: MessageFlags.Ephemeral });
+          await replyEphemeral(warningEmbed('Невірний діапазон', 'Параметр to не може бути меншим за from.'));
           return true;
         }
 
-        await interaction.deferReply();
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const input = await inspectInputUrl(rawUrl, from, to);
         if (input.kind === 'unsupported_spotify') {
-          await interaction.editReply('Посилання Spotify не підтримуються (текстовий пошук вимкнено). Кинь прямий лінк на YouTube, SoundCloud або аудіофайл.');
+          await editEphemeral(
+            warningEmbed('Spotify не підтримується', 'Кинь прямий лінк на YouTube, SoundCloud або аудіофайл.')
+          );
           return true;
         }
 
         const result = await fetchTrackInput(input, { from, to }, configStore);
         const queued = await musicManager.enqueueAndPlay(access.memberChannel, interaction.channel, result.tracks);
 
-        const parts = [];
-        if (result.isPlaylist) {
-          parts.push(`Плейліст: взято ${result.rangeStart}–${result.rangeEnd} із ${result.totalInPlaylist} (${result.tracks.length} треків).`);
-          if (result.skippedCount > 0) parts.push(`Пропущено недоступних/довгих: ${result.skippedCount}.`);
-          if (result.capped || (from === null && to === null && result.rangeEnd < result.totalInPlaylist)) {
-            parts.push('Щоб вибрати інший діапазон — вкажи from/to.');
+        if (!queued.started) {
+          const publicEmbed = result.isPlaylist
+            ? queuedPlaylistEmbed({
+                playlistTitle: result.playlistTitle,
+                tracks: result.tracks,
+                firstPosition: queued.firstPosition,
+                lastPosition: queued.lastPosition
+              })
+            : queuedTrackEmbed({
+                track: result.tracks[0],
+                position: queued.firstPosition,
+                total: queued.total
+              });
+
+          if (interaction.channel?.send) {
+            await interaction.channel
+              .send({ embeds: [publicEmbed], allowedMentions: { parse: [] } })
+              .catch(() => {});
           }
+
+          await editEphemeral(
+            result.isPlaylist
+              ? playlistSummary(result, queued, from, to)
+              : infoEmbed('Черга', `Трек додано в чергу на позицію #${queued.firstPosition}.`)
+          );
+          return true;
         }
 
-        if (queued.started) {
-          parts.push(queued.ok ? `Зараз грає: ${queued.line}` : queued.message || 'Не вдалося почати відтворення.');
-        } else if (result.isPlaylist) {
-          parts.push(`Додано в чергу: позиції ${queued.firstPosition}–${queued.lastPosition}.`);
-        } else {
-          parts.push(`Додано в чергу [#${queued.firstPosition}]: ${result.tracks[0].title}`);
+        if (!queued.ok) {
+          await editEphemeral(
+            errorEmbed('Не вдалося почати відтворення', queued.message || 'Спробуй ще раз.')
+          );
+          return true;
         }
 
-        await interaction.editReply(parts.join('\n'));
+        await editEphemeral(
+          result.isPlaylist
+            ? playlistSummary(result, queued, from, to)
+            : infoEmbed('Відтворення', 'Трек запущено.')
+        );
         return true;
       }
     } catch (err) {
       const text = err?.message || 'Сталася помилка.';
+      const embed = errorEmbed('Помилка команди', text);
       if (interaction.deferred || interaction.replied) {
-        await interaction.editReply(text).catch(() => {});
+        await interaction.editReply(editPayload(embed)).catch(() => {});
       } else {
-        await interaction.reply({ content: text, flags: MessageFlags.Ephemeral }).catch(() => {});
+        await interaction.reply(ephemeralPayload(embed)).catch(() => {});
       }
       return true;
     }
