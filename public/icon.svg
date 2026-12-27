@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <rect width="1024" height="1024" rx="256" fill="#5865f2"/>
+  <rect width="1024" height="1024" fill="#5865f2"/>
 
   <!-- Antenna -->
   <rect x="490" y="280" width="44" height="110" rx="22" fill="#ffffff"/>
