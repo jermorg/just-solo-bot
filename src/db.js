@@ -1,10 +1,40 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+
+const MAX_EVENTS = 500;
+
+const KNOWN_EVENT_TYPES = [
+  'autorole_assigned',
+  'autorole_error',
+  'autorole_wait',
+  'bot_error',
+  'bot_ready',
+  'bot_stopped',
+  'bulk_autorole',
+  'client_error',
+  'config_saved',
+  'log_error',
+  'member_ban',
+  'member_join',
+  'member_leave',
+  'member_nick',
+  'member_unban',
+  'role_change',
+  'shard_disconnect',
+  'shard_error',
+  'test_log',
+  'voice_join',
+  'voice_leave',
+  'voice_move'
+];
 
 export class BotDB {
   #db;
   #stmts = new Map();
+  #onEvent = null;
 
   constructor(dbPath) {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -22,6 +52,7 @@ export class BotDB {
         guild_id TEXT PRIMARY KEY,
         autorole_enabled INTEGER NOT NULL DEFAULT 0,
         autorole_id TEXT,
+        bot_autorole_id TEXT,
         autorole_delay_sec INTEGER NOT NULL DEFAULT 0,
         ignore_bots INTEGER NOT NULL DEFAULT 1,
         require_screening INTEGER NOT NULL DEFAULT 0,
@@ -30,6 +61,8 @@ export class BotDB {
         log_join INTEGER NOT NULL DEFAULT 1,
         log_leave INTEGER NOT NULL DEFAULT 1,
         log_roles INTEGER NOT NULL DEFAULT 1,
+        log_nicknames INTEGER NOT NULL DEFAULT 1,
+        log_voice INTEGER NOT NULL DEFAULT 0,
         log_bans INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
       );
@@ -48,6 +81,28 @@ export class BotDB {
         created_at TEXT NOT NULL
       );
     `);
+
+    this.#migrate();
+  }
+
+  #migrate() {
+    const columns = new Set(
+      this.#db.prepare('PRAGMA table_info(guild_configs)').all().map((col) => col.name)
+    );
+
+    if (!columns.has('bot_autorole_id')) {
+      this.#db.exec('ALTER TABLE guild_configs ADD COLUMN bot_autorole_id TEXT');
+    }
+    if (!columns.has('log_nicknames')) {
+      this.#db.exec('ALTER TABLE guild_configs ADD COLUMN log_nicknames INTEGER NOT NULL DEFAULT 1');
+    }
+    if (!columns.has('log_voice')) {
+      this.#db.exec('ALTER TABLE guild_configs ADD COLUMN log_voice INTEGER NOT NULL DEFAULT 0');
+    }
+  }
+
+  setEventListener(listener) {
+    this.#onEvent = typeof listener === 'function' ? listener : null;
   }
 
   #prepare(sql) {
@@ -57,6 +112,26 @@ export class BotDB {
       this.#stmts.set(sql, stmt);
     }
     return stmt;
+  }
+
+  #mapGuildConfig(row) {
+    return {
+      guildId: row.guild_id,
+      autoroleEnabled: Boolean(row.autorole_enabled),
+      autoroleId: row.autorole_id || null,
+      botAutoroleId: row.bot_autorole_id || null,
+      autoroleDelaySec: Number(row.autorole_delay_sec) || 0,
+      requireScreening: Boolean(row.require_screening),
+      logEnabled: Boolean(row.log_enabled),
+      logChannelId: row.log_channel_id || null,
+      logJoin: Boolean(row.log_join),
+      logLeave: Boolean(row.log_leave),
+      logRoles: Boolean(row.log_roles),
+      logNicknames: row.log_nicknames === undefined ? true : Boolean(row.log_nicknames),
+      logVoice: Boolean(row.log_voice),
+      logBans: Boolean(row.log_bans),
+      updatedAt: row.updated_at || null
+    };
   }
 
   getSetting(key, fallback = null) {
@@ -78,34 +153,22 @@ export class BotDB {
         guildId,
         autoroleEnabled: false,
         autoroleId: null,
+        botAutoroleId: null,
         autoroleDelaySec: 0,
-        ignoreBots: true,
         requireScreening: false,
         logEnabled: false,
         logChannelId: null,
         logJoin: true,
         logLeave: true,
         logRoles: true,
+        logNicknames: true,
+        logVoice: false,
         logBans: false,
         updatedAt: null
       };
     }
 
-    return {
-      guildId: row.guild_id,
-      autoroleEnabled: Boolean(row.autorole_enabled),
-      autoroleId: row.autorole_id || null,
-      autoroleDelaySec: Number(row.autorole_delay_sec) || 0,
-      ignoreBots: Boolean(row.ignore_bots),
-      requireScreening: Boolean(row.require_screening),
-      logEnabled: Boolean(row.log_enabled),
-      logChannelId: row.log_channel_id || null,
-      logJoin: Boolean(row.log_join),
-      logLeave: Boolean(row.log_leave),
-      logRoles: Boolean(row.log_roles),
-      logBans: Boolean(row.log_bans),
-      updatedAt: row.updated_at
-    };
+    return this.#mapGuildConfig(row);
   }
 
   upsertGuildConfig(guildId, data) {
@@ -115,6 +178,7 @@ export class BotDB {
         guild_id,
         autorole_enabled,
         autorole_id,
+        bot_autorole_id,
         autorole_delay_sec,
         ignore_bots,
         require_screening,
@@ -123,12 +187,15 @@ export class BotDB {
         log_join,
         log_leave,
         log_roles,
+        log_nicknames,
+        log_voice,
         log_bans,
         updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(guild_id) DO UPDATE SET
         autorole_enabled = excluded.autorole_enabled,
         autorole_id = excluded.autorole_id,
+        bot_autorole_id = excluded.bot_autorole_id,
         autorole_delay_sec = excluded.autorole_delay_sec,
         ignore_bots = excluded.ignore_bots,
         require_screening = excluded.require_screening,
@@ -137,20 +204,25 @@ export class BotDB {
         log_join = excluded.log_join,
         log_leave = excluded.log_leave,
         log_roles = excluded.log_roles,
+        log_nicknames = excluded.log_nicknames,
+        log_voice = excluded.log_voice,
         log_bans = excluded.log_bans,
         updated_at = excluded.updated_at
     `).run(
       guildId,
       data.autoroleEnabled ? 1 : 0,
       data.autoroleId || null,
+      data.botAutoroleId || null,
       data.autoroleDelaySec,
-      data.ignoreBots ? 1 : 0,
+      data.botAutoroleId ? 0 : 1,
       data.requireScreening ? 1 : 0,
       data.logEnabled ? 1 : 0,
       data.logChannelId || null,
       data.logJoin ? 1 : 0,
       data.logLeave ? 1 : 0,
       data.logRoles ? 1 : 0,
+      data.logNicknames ? 1 : 0,
+      data.logVoice ? 1 : 0,
       data.logBans ? 1 : 0,
       updatedAt
     );
@@ -181,29 +253,104 @@ export class BotDB {
   }
 
   addEvent(level, eventType, guildId, message) {
-    this.#prepare(
+    const createdAt = new Date().toISOString();
+    const info = this.#prepare(
       'INSERT INTO events (level, event_type, guild_id, message, created_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(level, eventType, guildId || null, message, new Date().toISOString());
+    ).run(level, eventType, guildId || null, message, createdAt);
 
     this.#prepare(
-      'DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 200)'
-    ).run();
+      'DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT ?)'
+    ).run(MAX_EVENTS);
+
+    const event = {
+      id: Number(info.lastInsertRowid),
+      level,
+      eventType,
+      guildId: guildId || null,
+      message,
+      createdAt
+    };
+
+    if (this.#onEvent) {
+      try {
+        this.#onEvent(event);
+      } catch {}
+    }
+
+    return event;
   }
 
-  getEvents(limit = 50) {
-    const safeLimit = Math.min(Math.max(Number.parseInt(limit, 10) || 50, 1), 200);
-    return this.#prepare(
+  queryEvents({ limit = 100, level = '', eventType = '', search = '' } = {}) {
+    const safeLimit = Math.min(Math.max(Number.parseInt(limit, 10) || 100, 1), MAX_EVENTS);
+    const levelStr = typeof level === 'string' ? level : '';
+    const typeStr = typeof eventType === 'string' ? eventType : '';
+    const searchStr = typeof search === 'string' ? search : '';
+    const cleanLevel = ['info', 'warn', 'error'].includes(levelStr) ? levelStr : '';
+    const cleanType = /^[a-z0-9_]{1,40}$/.test(typeStr) ? typeStr : '';
+    const cleanSearch = searchStr.trim().toLocaleLowerCase('uk-UA');
+
+    const rows = this.#prepare(
       'SELECT id, level, event_type, guild_id, message, created_at FROM events ORDER BY id DESC LIMIT ?'
-    )
-      .all(safeLimit)
-      .map((row) => ({
+    ).all(MAX_EVENTS);
+
+    const typeSet = new Set(KNOWN_EVENT_TYPES);
+    for (const row of rows) {
+      typeSet.add(row.event_type);
+    }
+
+    const filtered = [];
+    for (const row of rows) {
+      if (cleanLevel && row.level !== cleanLevel) continue;
+      if (cleanType && row.event_type !== cleanType) continue;
+      if (cleanSearch) {
+        const msgMatch = row.message.toLocaleLowerCase('uk-UA').includes(cleanSearch);
+        const typeMatch = row.event_type.toLocaleLowerCase('uk-UA').includes(cleanSearch);
+        if (!msgMatch && !typeMatch) continue;
+      }
+      filtered.push({
         id: row.id,
         level: row.level,
         eventType: row.event_type,
         guildId: row.guild_id,
         message: row.message,
         createdAt: row.created_at
-      }));
+      });
+    }
+
+    return {
+      events: filtered.slice(0, safeLimit),
+      eventTypes: [...typeSet].sort(),
+      total: filtered.length
+    };
+  }
+
+  getEvents(limit = 50) {
+    return this.queryEvents({ limit }).events;
+  }
+
+  exportConfigJson() {
+    const settingsRows = this.#prepare('SELECT key, value FROM settings ORDER BY key ASC').all();
+    const settings = {};
+    for (const row of settingsRows) {
+      settings[row.key] = row.value;
+    }
+
+    const guildRows = this.#prepare('SELECT * FROM guild_configs ORDER BY guild_id ASC').all();
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings,
+      guildConfigs: guildRows.map((row) => this.#mapGuildConfig(row))
+    };
+  }
+
+  createBackupFile() {
+    const filename = `just-solo-bot-backup-${crypto.randomBytes(8).toString('hex')}.sqlite`;
+    const tempPath = path.join(os.tmpdir(), filename);
+    fs.rmSync(tempPath, { force: true });
+    const escapedPath = tempPath.replaceAll("'", "''");
+    this.#db.exec(`VACUUM INTO '${escapedPath}'`);
+    return tempPath;
   }
 
   close() {

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { BotManager } from './bot.js';
 import { config, validateConfig } from './config.js';
 import { BotDB } from './db.js';
@@ -5,9 +6,18 @@ import { createApp } from './server.js';
 
 validateConfig();
 
+const bus = new EventEmitter();
 const db = new BotDB(config.dbPath);
 const bot = new BotManager(db);
-const app = createApp({ db, bot });
+
+db.setEventListener((event) => bus.emit('log', event));
+bot.setListeners({
+  onStatus: (status) => bus.emit('status', status),
+  onBulk: (job) => bus.emit('bulk', job),
+  onGuilds: () => bus.emit('guilds')
+});
+
+const app = createApp({ db, bot, bus });
 
 const server = app.listen(config.port, '0.0.0.0', () => {
   console.log(`Panel listening on http://0.0.0.0:${config.port}`);
@@ -23,6 +33,7 @@ let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  bus.emit('shutdown');
   await bot.stop({ persist: false }).catch(() => {});
   server.close(() => {
     db.close();

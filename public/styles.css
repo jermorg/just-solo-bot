@@ -75,8 +75,6 @@ button {
   display: none !important;
 }
 
-/* Login */
-
 .login-screen {
   min-height: 100vh;
   display: flex;
@@ -126,8 +124,6 @@ button {
   padding: 8px 11px;
 }
 
-/* Brand */
-
 .brand-mark {
   width: 38px;
   height: 38px;
@@ -147,8 +143,6 @@ button {
   border-radius: 11px;
   font-size: 1.1rem;
 }
-
-/* App shell */
 
 .app-shell {
   display: flex;
@@ -300,8 +294,6 @@ button {
   flex-wrap: wrap;
 }
 
-/* Buttons */
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -381,8 +373,6 @@ button {
   padding: 9px 12px;
 }
 
-/* Sections */
-
 .panel-section > * + * {
   margin-top: 18px;
 }
@@ -448,8 +438,6 @@ button {
   line-height: 1.5;
 }
 
-/* Status */
-
 .status-badge {
   display: inline-flex;
   align-items: center;
@@ -493,8 +481,6 @@ button {
   color: var(--muted);
   border-color: var(--border);
 }
-
-/* Stats */
 
 .stats-grid {
   display: grid;
@@ -547,8 +533,6 @@ button {
   text-overflow: ellipsis;
 }
 
-/* Cards and forms */
-
 .section-head {
   display: flex;
   align-items: center;
@@ -556,6 +540,7 @@ button {
   gap: 16px;
   padding: 18px 20px;
   border-bottom: 1px solid var(--border-soft);
+  flex-wrap: wrap;
 }
 
 .section-title {
@@ -605,6 +590,13 @@ button {
   flex: 1;
 }
 
+.backup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 16px 20px;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -615,6 +607,13 @@ button {
   font-size: 0.72rem;
   color: var(--text-soft);
   font-weight: 500;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 0.66rem;
+  color: var(--muted);
+  line-height: 1.45;
 }
 
 .input,
@@ -722,7 +721,77 @@ button {
   line-height: 1.45;
 }
 
-/* Switch */
+.bulk-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bulk-target-field {
+  flex: 1;
+  min-width: 220px;
+}
+
+.bulk-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bulk-progress {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.bulk-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-soft);
+}
+
+.bulk-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.bulk-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.bulk-bar-fill.completed {
+  background: var(--green);
+}
+
+.bulk-bar-fill.cancelled {
+  background: var(--yellow);
+}
+
+.bulk-bar-fill.error {
+  background: var(--red);
+}
+
+.bulk-detail {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
 
 .switch {
   position: relative;
@@ -771,8 +840,6 @@ button {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-
-/* Quick actions */
 
 .quick-grid {
   display: grid;
@@ -825,8 +892,6 @@ button {
 .quick-card:hover .quick-arrow {
   color: var(--text-soft);
 }
-
-/* Banners and empty state */
 
 .error-banner {
   display: flex;
@@ -883,10 +948,39 @@ button {
   line-height: 1.45;
 }
 
-/* Events */
-
 .events-card {
   overflow: hidden;
+}
+
+.events-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.events-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  flex-wrap: wrap;
+}
+
+.events-search-input {
+  flex: 2;
+  min-width: 200px;
+}
+
+.events-filter-select {
+  flex: 1;
+  min-width: 140px;
+}
+
+.events-meta {
+  padding: 8px 20px 0;
+  font-size: 0.66rem;
+  color: var(--muted);
 }
 
 .events-list {
@@ -956,8 +1050,6 @@ button {
   padding-top: 2px;
 }
 
-/* Toast */
-
 .toast {
   position: fixed;
   right: 18px;
@@ -982,8 +1074,6 @@ button {
   border-color: rgba(237, 66, 69, 0.35);
   color: #f28b8d;
 }
-
-/* Responsive */
 
 @media (max-width: 900px) {
   .app-shell {
@@ -1054,11 +1144,9 @@ button {
 }
 
 @media (max-width: 640px) {
-  .stats-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .quick-grid {
+  .stats-grid,
+  .quick-grid,
+  .backup-actions {
     grid-template-columns: 1fr;
   }
 
@@ -1098,9 +1186,27 @@ button {
     padding: 14px 16px 16px;
   }
 
-  .guild-picker {
+  .guild-picker,
+  .backup-actions {
     padding: 14px 16px;
     flex-wrap: wrap;
+  }
+
+  .bulk-controls,
+  .bulk-buttons {
+    width: 100%;
+  }
+
+  .bulk-buttons .btn {
+    flex: 1;
+  }
+
+  .events-toolbar {
+    padding: 12px 16px 10px;
+  }
+
+  .events-meta {
+    padding: 8px 16px 0;
   }
 
   .events-list {

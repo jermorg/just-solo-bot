@@ -4,18 +4,26 @@ const state = {
   guildId: null,
   guilds: [],
   guildsLoaded: false,
+  online: false,
   section: 'overview',
-  pollTimer: null
+  eventSource: null,
+  authCheckInFlight: false,
+  events: [],
+  eventTypes: [],
+  eventsTotal: 0,
+  eventSearchTimer: null,
+  bulkJobs: new Map(),
+  lastBulkStatus: new Map()
 };
 
 const sections = {
   overview: {
     title: 'Огляд',
-    subtitle: 'Стан бота та вибір сервера'
+    subtitle: 'Стан бота, сервер і резервні копії'
   },
   autorole: {
     title: 'Автороль',
-    subtitle: 'Автоматична видача ролі новим учасникам'
+    subtitle: 'Автоматична та масова видача ролей'
   },
   logs: {
     title: 'Логи',
@@ -23,7 +31,7 @@ const sections = {
   },
   events: {
     title: 'Останні події',
-    subtitle: 'Журнал дій бота та помилок'
+    subtitle: 'Живий журнал дій бота та помилок'
   }
 };
 
@@ -32,7 +40,7 @@ function showToast(message, type = 'success') {
   toast.textContent = message;
   toast.className = `toast ${type === 'error' ? 'error' : 'success'}`;
   clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => toast.classList.add('hidden'), 3200);
+  toast._timer = setTimeout(() => toast.classList.add('hidden'), 3400);
 }
 
 async function api(url, options = {}) {
@@ -54,6 +62,107 @@ async function api(url, options = {}) {
     throw new Error(data.error || `HTTP ${res.status}`);
   }
   return data;
+}
+
+async function downloadBackup(url, fallbackName) {
+  const res = await fetch(url);
+  if (res.status === 401) {
+    showLogin();
+    return;
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match ? match[1] : fallbackName;
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  showToast(`Збережено ${filename}`);
+}
+
+function setSseBadge(mode) {
+  const badge = el('sse-badge');
+  const text = el('sse-text');
+  if (mode === 'live') {
+    badge.className = 'status-badge online';
+    text.textContent = 'Live';
+  } else if (mode === 'reconnecting') {
+    badge.className = 'status-badge starting';
+    text.textContent = 'З’єднання...';
+  } else {
+    badge.className = 'status-badge stopped';
+    text.textContent = 'Офлайн';
+  }
+}
+
+function disconnectStream() {
+  if (state.eventSource) {
+    state.eventSource.close();
+    state.eventSource = null;
+  }
+  setSseBadge('offline');
+}
+
+function connectStream() {
+  disconnectStream();
+  setSseBadge('reconnecting');
+
+  const es = new EventSource('/api/stream');
+  state.eventSource = es;
+
+  es.onopen = () => {
+    setSseBadge('live');
+  };
+
+  es.addEventListener('status', (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      renderStatus(data);
+    } catch {}
+  });
+
+  es.addEventListener('log', (event) => {
+    try {
+      const item = JSON.parse(event.data);
+      handleIncomingEvent(item);
+    } catch {}
+  });
+
+  es.addEventListener('bulk', (event) => {
+    try {
+      const job = JSON.parse(event.data);
+      handleBulkUpdate(job);
+    } catch {}
+  });
+
+  es.addEventListener('guilds', () => {
+    refreshGuilds().catch(() => {});
+  });
+
+  es.onerror = () => {
+    setSseBadge('reconnecting');
+    if (state.authCheckInFlight) return;
+    state.authCheckInFlight = true;
+    fetch('/api/auth/me')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.authenticated) showLogin();
+      })
+      .catch(() => {})
+      .finally(() => {
+        state.authCheckInFlight = false;
+      });
+  };
 }
 
 function showSection(name) {
@@ -84,8 +193,8 @@ function showSection(name) {
 }
 
 function showLogin() {
-  clearInterval(state.pollTimer);
-  state.pollTimer = null;
+  disconnectStream();
+  clearTimeout(state.eventSearchTimer);
   el('app-view').classList.add('hidden');
   el('login-view').classList.remove('hidden');
   el('login-password').focus();
@@ -95,11 +204,7 @@ function showApp() {
   el('login-view').classList.add('hidden');
   el('app-view').classList.remove('hidden');
   showSection(state.section);
-  clearInterval(state.pollTimer);
-  state.pollTimer = setInterval(() => {
-    refreshStatus().catch(() => {});
-    refreshEvents().catch(() => {});
-  }, 15000);
+  connectStream();
 }
 
 function formatUptime(ms) {
@@ -116,6 +221,8 @@ function formatUptime(ms) {
 }
 
 function renderStatus(data) {
+  state.online = Boolean(data.online);
+
   const map = {
     online: { text: 'Онлайн', badge: 'online' },
     starting: { text: 'Запуск...', badge: 'starting' },
@@ -157,12 +264,88 @@ function renderStatus(data) {
   el('btn-stop').disabled = busy || data.status === 'stopped';
   el('btn-restart').disabled = busy;
 
+  renderBulkJob(state.guildId ? state.bulkJobs.get(state.guildId) || null : null);
+
   if (data.lastError) {
     el('error-banner-text').textContent = data.lastError;
     el('error-banner').classList.remove('hidden');
   } else {
     el('error-banner').classList.add('hidden');
   }
+}
+
+function fillRoleSelect(selectEl, roles, emptyLabel, selectedValue) {
+  selectEl.innerHTML = '';
+  const emptyOption = document.createElement('option');
+  emptyOption.value = '';
+  emptyOption.textContent = emptyLabel;
+  selectEl.appendChild(emptyOption);
+
+  for (const role of roles) {
+    const option = document.createElement('option');
+    option.value = role.id;
+    const suffix = role.managed ? ' (бот-інтеграція)' : !role.assignable ? ' (немає прав)' : '';
+    option.textContent = `${role.name}${suffix}`;
+    if (!role.assignable) option.disabled = true;
+    selectEl.appendChild(option);
+  }
+
+  selectEl.value = selectedValue && roles.some((r) => r.id === selectedValue) ? selectedValue : '';
+}
+
+function handleBulkUpdate(job) {
+  if (!job?.guildId) return;
+  const prevStatus = state.lastBulkStatus.get(job.guildId);
+  state.bulkJobs.set(job.guildId, job);
+  state.lastBulkStatus.set(job.guildId, job.status);
+
+  if (job.guildId === state.guildId) {
+    renderBulkJob(job);
+  }
+
+  if (prevStatus === 'running' && !job.running) {
+    if (job.status === 'completed') {
+      showToast(`Масова видача завершена: видано ${job.assigned} із ${job.total}`);
+    } else if (job.status === 'cancelled') {
+      showToast(`Масову видачу зупинено: видано ${job.assigned} із ${job.total}`);
+    } else if (job.status === 'error') {
+      showToast(job.error || 'Помилка масової видачі', 'error');
+    }
+  }
+}
+
+function renderBulkJob(job) {
+  const startBtn = el('btn-bulk-start');
+  const cancelBtn = el('btn-bulk-cancel');
+  const progressBox = el('bulk-progress');
+  const fill = el('bulk-bar-fill');
+
+  if (!job) {
+    startBtn.disabled = !state.online;
+    cancelBtn.classList.add('hidden');
+    progressBox.classList.add('hidden');
+    return;
+  }
+
+  startBtn.disabled = !state.online || job.running;
+  cancelBtn.classList.toggle('hidden', !job.running);
+  progressBox.classList.remove('hidden');
+
+  const percent = job.total > 0 ? Math.round((job.processed / job.total) * 100) : (job.running ? 0 : 100);
+  el('bulk-percent').textContent = `${percent}%`;
+  fill.style.width = `${percent}%`;
+  fill.className = `bulk-bar-fill ${job.running ? '' : job.status}`;
+
+  const statusLabels = {
+    running: 'Виконується масова видача...',
+    completed: 'Завершено',
+    cancelled: 'Зупинено',
+    error: 'Помилка'
+  };
+  el('bulk-status-text').textContent = statusLabels[job.status] || job.status;
+
+  const base = `Оброблено: ${job.processed}/${job.total} · Видано: ${job.assigned} · Вже мали: ${job.alreadyHas} · Пропущено: ${job.skipped} · Помилок: ${job.failed}`;
+  el('bulk-detail').textContent = job.error && job.status === 'error' ? `${base} · ${job.error}` : base;
 }
 
 async function refreshStatus() {
@@ -201,30 +384,25 @@ async function refreshGuilds() {
 async function loadGuildDetails(guildId) {
   if (!guildId) return;
   const details = await api(`/api/guilds/${guildId}`);
-
-  const roleSelect = el('cfg-autorole-id');
-  roleSelect.innerHTML = '';
-  const emptyRole = document.createElement('option');
-  emptyRole.value = '';
-  emptyRole.textContent = '— Оберіть роль —';
-  roleSelect.appendChild(emptyRole);
-
-  for (const role of details.roles) {
-    const option = document.createElement('option');
-    option.value = role.id;
-    const suffix = role.managed ? ' (бот)' : !role.assignable ? ' (немає прав)' : '';
-    option.textContent = `${role.name}${suffix}`;
-    if (!role.assignable) option.disabled = true;
-    roleSelect.appendChild(option);
-  }
+  const cfg = details.config;
+  fillRoleSelect(el('cfg-autorole-id'), details.roles, '— Не видавати учасникам —', cfg.autoroleId);
+  fillRoleSelect(el('cfg-bot-autorole-id'), details.roles, '— Не видавати ботам —', cfg.botAutoroleId);
 
   const warning = el('role-perm-warning');
   if (!details.canManageRoles) {
     warning.textContent = 'Боту бракує права Manage Roles на цьому сервері.';
   } else {
-    warning.textContent = `Підніміть роль "${details.botHighestRole}" вище за автороль у Discord.`;
+    warning.textContent = `Підніміть роль "${details.botHighestRole}" вище за авторолі у Discord.`;
   }
   warning.classList.remove('hidden');
+
+  const auditWarning = el('audit-perm-warning');
+  if (!details.canViewAuditLog) {
+    auditWarning.textContent = 'Боту бракує права View Audit Log — він не зможе визначати, хто змінив роль, нікнейм чи забанив.';
+    auditWarning.classList.remove('hidden');
+  } else {
+    auditWarning.classList.add('hidden');
+  }
 
   const channelSelect = el('cfg-log-channel');
   channelSelect.innerHTML = '';
@@ -242,19 +420,26 @@ async function loadGuildDetails(guildId) {
     channelSelect.appendChild(option);
   }
 
-  const cfg = details.config;
   el('cfg-autorole-enabled').checked = Boolean(cfg.autoroleEnabled);
-  roleSelect.value = cfg.autoroleId || '';
   el('cfg-autorole-delay').value = cfg.autoroleDelaySec || 0;
-  el('cfg-ignore-bots').checked = Boolean(cfg.ignoreBots);
   el('cfg-require-screening').checked = Boolean(cfg.requireScreening);
 
   el('cfg-log-enabled').checked = Boolean(cfg.logEnabled);
-  channelSelect.value = cfg.logChannelId || '';
+  channelSelect.value = cfg.logChannelId && details.channels.some((c) => c.id === cfg.logChannelId)
+    ? cfg.logChannelId
+    : '';
   el('cfg-log-join').checked = Boolean(cfg.logJoin);
   el('cfg-log-leave').checked = Boolean(cfg.logLeave);
   el('cfg-log-roles').checked = Boolean(cfg.logRoles);
+  el('cfg-log-nicknames').checked = cfg.logNicknames !== false;
+  el('cfg-log-voice').checked = Boolean(cfg.logVoice);
   el('cfg-log-bans').checked = Boolean(cfg.logBans);
+
+  if (details.bulkJob) {
+    state.bulkJobs.set(guildId, details.bulkJob);
+    state.lastBulkStatus.set(guildId, details.bulkJob.status);
+  }
+  renderBulkJob(state.bulkJobs.get(guildId) || null);
 }
 
 async function saveConfig() {
@@ -262,14 +447,16 @@ async function saveConfig() {
   const payload = {
     autoroleEnabled: el('cfg-autorole-enabled').checked,
     autoroleId: el('cfg-autorole-id').value || null,
+    botAutoroleId: el('cfg-bot-autorole-id').value || null,
     autoroleDelaySec: Number.parseInt(el('cfg-autorole-delay').value || '0', 10),
-    ignoreBots: el('cfg-ignore-bots').checked,
     requireScreening: el('cfg-require-screening').checked,
     logEnabled: el('cfg-log-enabled').checked,
     logChannelId: el('cfg-log-channel').value || null,
     logJoin: el('cfg-log-join').checked,
     logLeave: el('cfg-log-leave').checked,
     logRoles: el('cfg-log-roles').checked,
+    logNicknames: el('cfg-log-nicknames').checked,
+    logVoice: el('cfg-log-voice').checked,
     logBans: el('cfg-log-bans').checked
   };
 
@@ -278,18 +465,82 @@ async function saveConfig() {
     body: JSON.stringify(payload)
   });
   showToast('Налаштування збережено');
-  await refreshEvents();
 }
 
-async function refreshEvents() {
-  const { events } = await api('/api/events?limit=50');
+function getEventFilters() {
+  return {
+    level: el('events-level').value,
+    type: el('events-type').value,
+    q: el('events-search').value.trim()
+  };
+}
+
+function updateClearFiltersVisibility() {
+  const { level, type, q } = getEventFilters();
+  el('btn-clear-events-filter').classList.toggle('hidden', !(level || type || q));
+}
+
+function renderEventTypeOptions(types) {
+  const select = el('events-type');
+  const current = select.value;
+  select.innerHTML = '';
+
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = 'Усі типи';
+  select.appendChild(allOpt);
+
+  for (const t of types) {
+    const opt = document.createElement('option');
+    opt.value = t;
+    opt.textContent = t;
+    select.appendChild(opt);
+  }
+
+  select.value = types.includes(current) ? current : '';
+}
+
+function matchesEventFilters(item) {
+  const { level, type, q } = getEventFilters();
+  if (level && item.level !== level) return false;
+  if (type && item.eventType !== type) return false;
+  if (q) {
+    const needle = q.toLocaleLowerCase('uk-UA');
+    const msgMatch = item.message.toLocaleLowerCase('uk-UA').includes(needle);
+    const typeMatch = item.eventType.toLocaleLowerCase('uk-UA').includes(needle);
+    if (!msgMatch && !typeMatch) return false;
+  }
+  return true;
+}
+
+function handleIncomingEvent(item) {
+  if (!item?.id) return;
+  if (!state.eventTypes.includes(item.eventType)) {
+    state.eventTypes = [...state.eventTypes, item.eventType].sort();
+    renderEventTypeOptions(state.eventTypes);
+  }
+
+  if (!matchesEventFilters(item)) return;
+  if (state.events.some((existing) => existing.id === item.id)) return;
+
+  state.events = [item, ...state.events].slice(0, 100);
+  state.eventsTotal = Math.min(state.eventsTotal + 1, 500);
+  renderEventsList();
+}
+
+function renderEventsList() {
   const container = el('events-list');
   container.innerHTML = '';
 
-  if (!events.length) {
+  el('events-count').textContent = state.eventsTotal === state.events.length
+    ? `Показано: ${state.events.length}`
+    : `Показано: ${state.events.length} із ${state.eventsTotal}`;
+
+  if (!state.events.length) {
     const empty = document.createElement('p');
     empty.className = 'events-empty';
-    empty.textContent = 'Подій поки немає';
+    const { level, type, q } = getEventFilters();
+    empty.textContent = level || type || q ? 'За обраними фільтрами нічого не знайдено' : 'Подій поки немає';
     container.appendChild(empty);
     return;
   }
@@ -300,7 +551,7 @@ async function refreshEvents() {
     info: 'info'
   };
 
-  for (const item of events) {
+  for (const item of state.events) {
     const row = document.createElement('div');
     row.className = 'event-row';
 
@@ -334,11 +585,27 @@ async function refreshEvents() {
   }
 }
 
+async function refreshEvents() {
+  const { level, type, q } = getEventFilters();
+  updateClearFiltersVisibility();
+  const params = new URLSearchParams({ limit: '100' });
+  if (level) params.set('level', level);
+  if (type) params.set('type', type);
+  if (q) params.set('q', q);
+
+  const data = await api(`/api/events?${params.toString()}`);
+  state.events = data.events || [];
+  state.eventTypes = data.eventTypes || [];
+  state.eventsTotal = Number(data.total) || state.events.length;
+  renderEventTypeOptions(state.eventTypes);
+  renderEventsList();
+}
+
 async function bootstrap() {
   showApp();
-  await refreshStatus();
-  await refreshGuilds();
-  await refreshEvents();
+  await refreshStatus().catch(() => {});
+  await refreshGuilds().catch(() => {});
+  await refreshEvents().catch(() => {});
 }
 
 el('login-form').addEventListener('submit', async (event) => {
@@ -358,6 +625,7 @@ el('login-form').addEventListener('submit', async (event) => {
 });
 
 el('btn-logout').addEventListener('click', async () => {
+  disconnectStream();
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
   showLogin();
 });
@@ -371,12 +639,10 @@ for (const action of ['start', 'stop', 'restart']) {
       const status = await api(`/api/bot/${action}`, { method: 'POST' });
       renderStatus(status);
       await refreshGuilds();
-      await refreshEvents();
       showToast(action === 'stop' ? 'Бота зупинено' : 'Команду виконано');
     } catch (err) {
       showToast(err.message, 'error');
       await refreshStatus().catch(() => {});
-      await refreshEvents().catch(() => {});
     }
   });
 }
@@ -407,6 +673,38 @@ el('btn-save-logs').addEventListener('click', () => {
   saveConfig().catch((err) => showToast(err.message, 'error'));
 });
 
+el('btn-bulk-start').addEventListener('click', async () => {
+  if (!state.guildId) return;
+  try {
+    const { job } = await api(`/api/guilds/${state.guildId}/bulk-autorole`, {
+      method: 'POST',
+      body: JSON.stringify({
+        target: el('bulk-target').value,
+        autoroleId: el('cfg-autorole-id').value || null,
+        botAutoroleId: el('cfg-bot-autorole-id').value || null,
+        respectScreening: el('cfg-require-screening').checked
+      })
+    });
+    handleBulkUpdate(job);
+    showToast('Масову видачу запущено');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+el('btn-bulk-cancel').addEventListener('click', async () => {
+  if (!state.guildId) return;
+  try {
+    const { job } = await api(`/api/guilds/${state.guildId}/bulk-autorole/cancel`, {
+      method: 'POST'
+    });
+    handleBulkUpdate(job);
+    showToast('Зупиняю масову видачу...');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
 el('btn-test-log').addEventListener('click', async () => {
   const channelId = el('cfg-log-channel').value;
   if (!state.guildId || !channelId) {
@@ -419,13 +717,43 @@ el('btn-test-log').addEventListener('click', async () => {
       body: JSON.stringify({ channelId })
     });
     showToast('Тестове повідомлення надіслано');
-    await refreshEvents();
   } catch (err) {
     showToast(err.message, 'error');
   }
 });
 
+el('btn-backup-sqlite').addEventListener('click', () => {
+  downloadBackup('/api/backup/sqlite', 'just-solo-bot.sqlite').catch((err) => showToast(err.message, 'error'));
+});
+
+el('btn-backup-json').addEventListener('click', () => {
+  downloadBackup('/api/backup/json', 'just-solo-bot-config.json').catch((err) => showToast(err.message, 'error'));
+});
+
 el('btn-refresh-events').addEventListener('click', () => {
+  refreshEvents().catch((err) => showToast(err.message, 'error'));
+});
+
+el('events-level').addEventListener('change', () => {
+  refreshEvents().catch((err) => showToast(err.message, 'error'));
+});
+
+el('events-type').addEventListener('change', () => {
+  refreshEvents().catch((err) => showToast(err.message, 'error'));
+});
+
+el('events-search').addEventListener('input', () => {
+  updateClearFiltersVisibility();
+  clearTimeout(state.eventSearchTimer);
+  state.eventSearchTimer = setTimeout(() => {
+    refreshEvents().catch((err) => showToast(err.message, 'error'));
+  }, 200);
+});
+
+el('btn-clear-events-filter').addEventListener('click', () => {
+  el('events-search').value = '';
+  el('events-level').value = '';
+  el('events-type').value = '';
   refreshEvents().catch((err) => showToast(err.message, 'error'));
 });
 

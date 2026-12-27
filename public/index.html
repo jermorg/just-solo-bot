@@ -178,7 +178,7 @@
               <span class="icon-tile green"><i class="fa-solid fa-shield-halved"></i></span>
               <span class="quick-text">
                 <strong>Автороль</strong>
-                <small>Видача ролі при вході</small>
+                <small>Видача ролей і масове призначення</small>
               </span>
               <i class="fa-solid fa-arrow-right quick-arrow"></i>
             </button>
@@ -186,10 +186,30 @@
               <span class="icon-tile"><i class="fa-solid fa-scroll"></i></span>
               <span class="quick-text">
                 <strong>Логи</strong>
-                <small>Події сервера в каналі</small>
+                <small>Ролі, нікнейми, голос і бани</small>
               </span>
               <i class="fa-solid fa-arrow-right quick-arrow"></i>
             </button>
+          </div>
+
+          <div class="card">
+            <div class="section-head">
+              <div class="section-title">
+                <span class="icon-tile"><i class="fa-solid fa-database"></i></span>
+                <div>
+                  <h2>Резервне копіювання</h2>
+                  <p>Узгоджений знімок SQLite або конфіги серверів у JSON</p>
+                </div>
+              </div>
+            </div>
+            <div class="backup-actions">
+              <button id="btn-backup-sqlite" type="button" class="btn btn-ghost btn-block">
+                <i class="fa-solid fa-hard-drive"></i>Завантажити SQLite (.sqlite)
+              </button>
+              <button id="btn-backup-json" type="button" class="btn btn-ghost btn-block">
+                <i class="fa-solid fa-file-code"></i>Експорт конфігів (.json)
+              </button>
+            </div>
           </div>
         </section>
 
@@ -200,7 +220,7 @@
                 <div class="section-title">
                   <span class="icon-tile green"><i class="fa-solid fa-shield-halved"></i></span>
                   <div>
-                    <h2>Автовидача ролі</h2>
+                    <h2>Автовидача ролей</h2>
                     <p>При вході на сервер</p>
                   </div>
                 </div>
@@ -212,31 +232,26 @@
 
               <div class="settings-body">
                 <div class="field">
-                  <label for="cfg-autorole-id">Роль для видачі</label>
+                  <label for="cfg-autorole-id">Роль для учасників</label>
                   <select id="cfg-autorole-id" class="select"></select>
+                </div>
+
+                <div class="field">
+                  <label for="cfg-bot-autorole-id">Окрема роль для ботів</label>
+                  <select id="cfg-bot-autorole-id" class="select"></select>
+                  <p class="field-hint">Видається ботам одразу після додавання, без затримки та скринінгу. Якщо не обрано — боти ігноруються.</p>
                   <p id="role-perm-warning" class="hidden warning-text"></p>
                 </div>
 
                 <div class="field">
-                  <label for="cfg-autorole-delay">Затримка (секунди, 0 = одразу)</label>
+                  <label for="cfg-autorole-delay">Затримка для учасників (секунди, 0 = одразу)</label>
                   <input id="cfg-autorole-delay" type="number" min="0" max="86400" value="0" class="input">
                 </div>
 
                 <div class="setting-row">
                   <div>
-                    <span class="setting-name">Ігнорувати ботів</span>
-                    <span class="setting-hint">Не видавати роль ботам</span>
-                  </div>
-                  <label class="switch">
-                    <input id="cfg-ignore-bots" type="checkbox" checked>
-                    <span class="slider"></span>
-                  </label>
-                </div>
-
-                <div class="setting-row">
-                  <div>
                     <span class="setting-name">Чекати прийняття правил</span>
-                    <span class="setting-hint">Видавати роль після скринінгу</span>
+                    <span class="setting-hint">Лише для учасників після скринінгу</span>
                   </div>
                   <label class="switch">
                     <input id="cfg-require-screening" type="checkbox">
@@ -249,6 +264,50 @@
                 <button id="btn-save-autorole" type="button" class="btn btn-primary btn-block">
                   <i class="fa-solid fa-floppy-disk"></i>Зберегти налаштування
                 </button>
+              </div>
+            </div>
+
+            <div class="card settings-card">
+              <div class="section-head">
+                <div class="section-title">
+                  <span class="icon-tile"><i class="fa-solid fa-users"></i></span>
+                  <div>
+                    <h2>Масова видача</h2>
+                    <p>Видати обрану автороль усім, у кого її ще немає</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-body">
+                <div class="bulk-controls">
+                  <div class="field bulk-target-field">
+                    <label for="bulk-target">Кому видавати</label>
+                    <select id="bulk-target" class="select">
+                      <option value="all">Усім (учасникам і ботам)</option>
+                      <option value="humans">Лише учасникам</option>
+                      <option value="bots">Лише ботам</option>
+                    </select>
+                  </div>
+                  <div class="bulk-buttons">
+                    <button id="btn-bulk-start" type="button" class="btn btn-primary">
+                      <i class="fa-solid fa-bolt"></i>Видати автороль усім
+                    </button>
+                    <button id="btn-bulk-cancel" type="button" class="hidden btn btn-danger">
+                      <i class="fa-solid fa-stop"></i>Зупинити
+                    </button>
+                  </div>
+                </div>
+
+                <div id="bulk-progress" class="hidden bulk-progress">
+                  <div class="bulk-progress-head">
+                    <span id="bulk-status-text">Виконується...</span>
+                    <span id="bulk-percent">0%</span>
+                  </div>
+                  <div class="bulk-bar-track">
+                    <div id="bulk-bar-fill" class="bulk-bar-fill"></div>
+                  </div>
+                  <p id="bulk-detail" class="bulk-detail"></p>
+                </div>
               </div>
             </div>
           </section>
@@ -273,6 +332,7 @@
                 <div class="field">
                   <label for="cfg-log-channel">Текстовий канал</label>
                   <select id="cfg-log-channel" class="select"></select>
+                  <p id="audit-perm-warning" class="hidden warning-text"></p>
                 </div>
 
                 <div class="settings-group">
@@ -295,7 +355,10 @@
                   </div>
 
                   <div class="setting-row">
-                    <div><span class="setting-name">Зміна ролей</span></div>
+                    <div>
+                      <span class="setting-name">Зміна ролей</span>
+                      <span class="setting-hint">Із автором дії (потрібне право View Audit Log)</span>
+                    </div>
                     <label class="switch">
                       <input id="cfg-log-roles" type="checkbox" checked>
                       <span class="slider"></span>
@@ -303,7 +366,32 @@
                   </div>
 
                   <div class="setting-row">
-                    <div><span class="setting-name">Бани та розбани</span></div>
+                    <div>
+                      <span class="setting-name">Зміна нікнейма</span>
+                      <span class="setting-hint">Із автором дії (View Audit Log)</span>
+                    </div>
+                    <label class="switch">
+                      <input id="cfg-log-nicknames" type="checkbox" checked>
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+
+                  <div class="setting-row">
+                    <div>
+                      <span class="setting-name">Голосові канали</span>
+                      <span class="setting-hint">Вхід, вихід і переміщення</span>
+                    </div>
+                    <label class="switch">
+                      <input id="cfg-log-voice" type="checkbox">
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+
+                  <div class="setting-row">
+                    <div>
+                      <span class="setting-name">Бани та розбани</span>
+                      <span class="setting-hint">Із автором дії та причиною (View Audit Log)</span>
+                    </div>
                     <label class="switch">
                       <input id="cfg-log-bans" type="checkbox">
                       <span class="slider"></span>
@@ -331,13 +419,45 @@
                 <span class="icon-tile"><i class="fa-solid fa-clock-rotate-left"></i></span>
                 <div>
                   <h2>Останні події</h2>
-                  <p>Журнал дій бота та помилок</p>
+                  <p>Живий журнал дій бота та помилок</p>
                 </div>
               </div>
-              <button id="btn-refresh-events" type="button" class="btn btn-ghost btn-sm">
-                <i class="fa-solid fa-rotate-right"></i>Оновити
+              <div class="events-head-actions">
+                <span id="sse-badge" class="status-badge stopped" title="Стан живого з’єднання SSE">
+                  <span class="status-dot"></span>
+                  <span id="sse-text">Офлайн</span>
+                </span>
+                <button id="btn-refresh-events" type="button" class="btn btn-ghost btn-sm">
+                  <i class="fa-solid fa-rotate-right"></i>Оновити
+                </button>
+              </div>
+            </div>
+
+            <div class="events-toolbar">
+              <input
+                id="events-search"
+                type="search"
+                placeholder="Пошук за повідомленням або типом..."
+                class="input events-search-input"
+              >
+              <select id="events-level" class="select events-filter-select">
+                <option value="">Усі рівні</option>
+                <option value="info">info</option>
+                <option value="warn">warn</option>
+                <option value="error">error</option>
+              </select>
+              <select id="events-type" class="select events-filter-select">
+                <option value="">Усі типи</option>
+              </select>
+              <button id="btn-clear-events-filter" type="button" class="hidden btn btn-ghost btn-sm">
+                <i class="fa-solid fa-xmark"></i>Скинути
               </button>
             </div>
+
+            <div class="events-meta">
+              <span id="events-count">Завантаження...</span>
+            </div>
+
             <div id="events-list" class="events-list"></div>
           </div>
         </section>
