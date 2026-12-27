@@ -1,9 +1,9 @@
 import path from 'node:path';
 
-const parsedPort = Number.parseInt(process.env.PORT || '3000', 10);
+const parsedPort = Number.parseInt(process.env.PORT || '3050', 10);
 
 export const config = {
-  port: Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : 3000,
+  port: Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : 3050,
   adminPassword: process.env.ADMIN_PASSWORD || '',
   discordToken: (process.env.DISCORD_TOKEN || '').trim(),
   dbPath: process.env.DB_PATH || path.join(process.cwd(), 'data', 'bot.sqlite'),
