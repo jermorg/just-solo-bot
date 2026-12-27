@@ -38,6 +38,47 @@ function extractYtdlpError(raw) {
   return (lines.at(-1) || '').slice(0, 200);
 }
 
+function callOnStatus(fn, text, info) {
+  try {
+    Promise.resolve(fn(text, info)).catch(() => {});
+  } catch {}
+}
+
+function sendStatusMessage(state, meta, text, kind) {
+  if (!state?.textChannel?.send || meta.statusDeleted) return;
+  if (!meta.statusMsgPromise) {
+    meta.statusKind = kind;
+    meta.statusMsgPromise = state.textChannel
+      .send({ content: text })
+      .then((msg) => {
+        if (meta.statusDeleted) return null;
+        meta.statusMsg = msg;
+        return msg;
+      })
+      .catch(() => null);
+    return;
+  }
+  meta.statusMsgPromise.then((msg) => {
+    if (!msg || meta.statusDeleted) return;
+    msg.edit({ content: text }).catch(() => {});
+  });
+}
+
+function clearStatusMessage(meta) {
+  if (!meta || meta.statusDeleted) return;
+  meta.statusDeleted = true;
+  if (meta.statusMsg?.delete) {
+    meta.statusMsg.delete().catch(() => {});
+    meta.statusMsg = null;
+    return;
+  }
+  if (meta.statusMsgPromise) {
+    meta.statusMsgPromise.then((msg) => {
+      if (msg?.delete) msg.delete().catch(() => {});
+    });
+  }
+}
+
 function waitMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -79,6 +120,23 @@ export class MusicManager {
       intentionallyStopped: false
     };
 
+    player.on(AudioPlayerStatus.Playing, () => {
+      const meta = state.activeTrackMeta;
+      if (!meta || state.intentionallyStopped || meta.audioStarted) return;
+      meta.audioStarted = true;
+      if (meta.onStatus) {
+        callOnStatus(meta.onStatus, meta.readyLine, { phase: 'playing' });
+        return;
+      }
+      if (meta.announce) {
+        sendStatusMessage(state, meta, meta.readyLine, 'persistent');
+        return;
+      }
+      if (meta.statusKind === 'temp') {
+        clearStatusMessage(meta);
+      }
+    });
+
     player.on(AudioPlayerStatus.Idle, async () => {
       if (state.intentionallyStopped || state.ended) return;
       const meta = state.activeTrackMeta;
@@ -104,7 +162,12 @@ export class MusicManager {
         }
         const msg = `Помилка відтворення: ${errParts.join(' | ')}. Пропускаю.`;
         this.emitEvent('error', 'music_error', guildId, msg);
-        this.sendText(state, msg);
+        if (!meta.audioStarted && meta.onStatus) {
+          callOnStatus(meta.onStatus, msg, { phase: 'error' });
+        } else {
+          if (!meta.audioStarted) clearStatusMessage(meta);
+          this.sendText(state, msg);
+        }
         if (state.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
           state.ended = true;
           this.sendText(state, 'Забагато помилок підряд, відтворення зупинено.');
@@ -120,10 +183,16 @@ export class MusicManager {
 
     player.on('error', async (err) => {
       if (state.intentionallyStopped) return;
+      const meta = state.activeTrackMeta;
+      const msg = `Збій плеєра: ${err.message}. Пропускаю трек.`;
       this.emitEvent('error', 'music_error', guildId, `Збій плеєра: ${err.message}`);
       this.killProcesses(state);
       state.consecutiveErrors += 1;
-      this.sendText(state, `Збій плеєра: ${err.message}. Пропускаю трек.`);
+      if (meta?.onStatus && !meta.audioStarted) {
+        callOnStatus(meta.onStatus, msg, { phase: 'error' });
+      } else {
+        this.sendText(state, msg);
+      }
       if (state.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
         state.ended = true;
         this.scheduleIdleLeave(state);
@@ -163,7 +232,12 @@ export class MusicManager {
   }
 
   killProcesses(state) {
-    if (state.activeTrackMeta) state.activeTrackMeta.killedByUs = true;
+    if (state.activeTrackMeta) {
+      state.activeTrackMeta.killedByUs = true;
+      if (!state.activeTrackMeta.audioStarted || state.activeTrackMeta.statusKind === 'temp') {
+        clearStatusMessage(state.activeTrackMeta);
+      }
+    }
     const ytdlpProc = state.ytdlp;
     const ffmpegProc = state.ffmpeg;
     state.ytdlp = null;
@@ -256,7 +330,7 @@ export class MusicManager {
     return state;
   }
 
-  async enqueueAndPlay(voiceChannel, textChannel, tracks) {
+  async enqueueAndPlay(voiceChannel, textChannel, tracks, { onStatus = null } = {}) {
     const state = await this.ensureConnection(voiceChannel, textChannel);
     const upcoming = Math.max(0, state.queue.length - Math.max(state.index, 0) - 1);
     if (upcoming + tracks.length > MAX_UPCOMING) {
@@ -274,7 +348,7 @@ export class MusicManager {
     if (idleNow) {
       state.index = firstNewIndex;
       state.consecutiveErrors = 0;
-      const started = await this.startCurrentTrack(state, { announce: false });
+      const started = await this.startCurrentTrack(state, { announce: false, onStatus });
       return { started: true, ...started };
     }
 
@@ -286,7 +360,7 @@ export class MusicManager {
     };
   }
 
-  async startCurrentTrack(state, { announce = true } = {}) {
+  async startCurrentTrack(state, { announce = true, onStatus = null } = {}) {
     const token = ++state.playToken;
     state.intentionallyStopped = true;
     this.clearIdleTimer(state);
@@ -330,6 +404,7 @@ export class MusicManager {
     track.title = resolved.title || track.title;
     if (resolved.duration) track.duration = resolved.duration;
 
+    const readyLine = `[${state.index + 1}/${state.queue.length}] ${track.title} — ${formatDuration(track.duration)} (${resolved.source})`;
     const maxDurationSec = this.configStore.getSettings().max_duration_sec;
     const isPipe = resolved.mode === 'pipe' && Array.isArray(resolved.ytdlpArgs);
     const headersStr = isPipe ? '' : buildFfmpegHeaders(resolved.headers);
@@ -373,10 +448,21 @@ export class MusicManager {
       fallbackError: resolved.fallbackError || null,
       stderr: '',
       ytdlpStderr: '',
-      ytdlpErrorLine: ''
+      ytdlpErrorLine: '',
+      audioStarted: false,
+      sleepNotified: false,
+      announce,
+      onStatus,
+      readyLine,
+      statusKind: null,
+      statusMsg: null,
+      statusMsgPromise: null,
+      statusDeleted: false
     };
 
     let ytdlp = null;
+    state.ffmpeg = ffmpeg;
+    state.activeTrackMeta = meta;
 
     ffmpeg.stdout.on('error', () => {});
     ffmpeg.stderr.on('data', (chunk) => {
@@ -419,6 +505,7 @@ export class MusicManager {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true
       });
+      state.ytdlp = ytdlp;
 
       ytdlp.stdout.on('error', () => {});
       ffmpeg.stdin.on('error', () => {});
@@ -427,11 +514,30 @@ export class MusicManager {
       ytdlp.stderr.on('data', (chunk) => {
         ytdlpStderrBuf += chunk.toString('utf8');
         if (ytdlpStderrBuf.length > 8192) ytdlpStderrBuf = ytdlpStderrBuf.slice(-8192);
+
         const line = extractYtdlpError(ytdlpStderrBuf);
         if (/^ERROR:/i.test(line) && !/Broken pipe/i.test(line)) {
           meta.ytdlpErrorLine = line;
         }
         meta.ytdlpStderr = line;
+
+        if (!meta.sleepNotified && !meta.audioStarted && token === state.playToken && !meta.killedByUs) {
+          const sleepMatch = ytdlpStderrBuf.match(/Sleeping\s+([\d.]+)\s+seconds/i);
+          if (sleepMatch) {
+            const rawSeconds = Number(sleepMatch[1]);
+            if (Number.isFinite(rawSeconds) && rawSeconds > 0) {
+              meta.sleepNotified = true;
+              const seconds = Math.ceil(rawSeconds);
+              const readyAt = Math.floor(Date.now() / 1000) + seconds;
+              const waitText = `⏳ YouTube просить зачекати ~${seconds} с (старт <t:${readyAt}:R>): ${track.title}`;
+              if (meta.onStatus) {
+                callOnStatus(meta.onStatus, waitText, { phase: 'waiting', seconds, readyAt });
+              } else {
+                sendStatusMessage(state, meta, waitText, meta.announce ? 'persistent' : 'temp');
+              }
+            }
+          }
+        }
       });
 
       ytdlp.on('error', (err) => {
@@ -461,10 +567,6 @@ export class MusicManager {
       ytdlp.stdout.pipe(ffmpeg.stdin);
     }
 
-    state.ffmpeg = ffmpeg;
-    state.ytdlp = ytdlp;
-    state.activeTrackMeta = meta;
-
     const resource = createAudioResource(ffmpeg.stdout, {
       inputType: StreamType.OggOpus,
       inlineVolume: false
@@ -473,10 +575,8 @@ export class MusicManager {
     state.intentionallyStopped = false;
     state.player.play(resource);
 
-    const line = `[${state.index + 1}/${state.queue.length}] ${track.title} — ${formatDuration(track.duration)} (${resolved.source})`;
-    this.emitEvent('info', 'music_play', state.guildId, line);
-    if (announce) this.sendText(state, line);
-    return { ok: true, line, track, position: state.index + 1, total: state.queue.length };
+    this.emitEvent('info', 'music_play', state.guildId, readyLine);
+    return { ok: true, line: readyLine, track, position: state.index + 1, total: state.queue.length };
   }
 
   async advanceAfterFinish(state) {
@@ -507,7 +607,7 @@ export class MusicManager {
     return { ok: false, message: 'Немає активного потоку для паузи.' };
   }
 
-  async next(guildId) {
+  async next(guildId, { onStatus = null } = {}) {
     const state = this.guilds.get(guildId);
     if (!state || !state.queue.length) return { ok: false, message: 'Черга порожня.' };
     if (state.index + 1 >= state.queue.length) {
@@ -521,17 +621,17 @@ export class MusicManager {
     }
     state.index += 1;
     state.consecutiveErrors = 0;
-    const res = await this.startCurrentTrack(state, { announce: false });
+    const res = await this.startCurrentTrack(state, { announce: false, onStatus });
     return res.ok ? { ok: true, message: res.line } : { ok: false, message: res.message || 'Перемикання скасовано.' };
   }
 
-  async prev(guildId) {
+  async prev(guildId, { onStatus = null } = {}) {
     const state = this.guilds.get(guildId);
     if (!state || !state.queue.length) return { ok: false, message: 'Черга порожня.' };
     const restartedFirst = state.index <= 0;
     state.index = restartedFirst ? 0 : state.index - 1;
     state.consecutiveErrors = 0;
-    const res = await this.startCurrentTrack(state, { announce: false });
+    const res = await this.startCurrentTrack(state, { announce: false, onStatus });
     if (!res.ok) return { ok: false, message: res.message || 'Перемикання скасовано.' };
     return { ok: true, message: restartedFirst ? `Перезапущено перший трек: ${res.line}` : res.line };
   }

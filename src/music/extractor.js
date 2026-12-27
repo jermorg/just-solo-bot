@@ -4,7 +4,7 @@ import { titleFromUrl } from './url.js';
 
 const MAX_JSON_BYTES = 16 * 1024 * 1024;
 const MAX_PLAYLIST_FETCH = 500;
-const SKIPPED_TITLE_RE = /^\[(deleted|private)\s+video\]$/i;
+const SKIPPED_TITLE_RE = /^\[(deleted\vert{}private)\s+video\]$/i;
 
 function buildYtdlpBaseArgs(cookiesPath) {
   const args = ['--no-warnings', '--ignore-config', '--socket-timeout', '15'];
