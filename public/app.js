@@ -127,7 +127,7 @@ function renderStatus(data) {
   const style = map[data.status] || map.stopped;
   el('status-badge').className = `status-badge ${style.badge}`;
   el('status-text').textContent = style.text;
-  el('bot-name').textContent = data.tag || 'RoleBot';
+  el('bot-name').textContent = data.tag || 'Just Solo Bot';
 
   if (data.avatarUrl) {
     el('bot-avatar').src = data.avatarUrl;
